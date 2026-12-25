@@ -1,10 +1,19 @@
 {
   "name": "Royal Caisse",
   "short_name": "Royal Caisse",
-  "description": "Caisse tactile, Stock, Qo Book et impression thermique 58mm ESC/POS",
+  "description": "Caisse tactile hors ligne, Stock, Qo Book et impression thermique 58mm",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#EAF6EF",
   "theme_color": "#0A7E4B",
-  "orientation": "portrait"
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
