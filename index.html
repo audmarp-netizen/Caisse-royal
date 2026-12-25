@@ -1,0 +1,2206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#0A7E4B" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Royal Caisse — Dashboard, Nouveau ticket, Stock &amp; Qo Book</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --oq-bg: #F3F9F5;
+      --oq-green: #0A7E4B;
+      --oq-green-dark: #07633B;
+      --oq-green-soft: #E3F4EB;
+      --oq-blue: #0B57D0;
+      --oq-blue-soft: #E8F0FE;
+      --oq-dark: #18181B;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(180deg, #EAF6EF 0%, #F5F7F6 260px, #F5F7F6 100%);
+      color: #18181B;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .font-mono-receipt {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .card-soft {
+      background: #FFFFFF;
+      border: 1px solid rgba(0,0,0,0.055);
+      box-shadow: 0 2px 10px rgba(10, 40, 25, 0.04);
+      border-radius: 20px;
+    }
+    .receipt-paper {
+      width: 384px;
+      max-width: 100%;
+      background: #ffffff;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.14);
+      border: 1px solid #E4E4E7;
+    }
+    .receipt-zigzag {
+      background: linear-gradient(135deg, #F5F7F6 33.33%, transparent 33.33%) -8px 0,
+                  linear-gradient(225deg, #F5F7F6 33.33%, transparent 33.33%) -8px 0;
+      background-size: 16px 16px;
+      height: 10px;
+      width: 100%;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes scanLine {
+      0%, 100% { top: 18%; }
+      50% { top: 76%; }
+    }
+    .scan-laser {
+      position: absolute;
+      left: 10%;
+      right: 10%;
+      height: 2.5px;
+      background: #10B981;
+      box-shadow: 0 0 12px #10B981;
+      animation: scanLine 2.1s ease-in-out infinite;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: absolute; left: 0; top: 0; width: 58mm; }
+    }
+  </style>
+</head>
+<body class="pb-24">
+
+  <!-- TOP HEADER (fidèle aux captures : hamburger + dot rouge, logo orderqo, bouton vert imprimante/ticket) -->
+  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#EEF7F1]/90 border-b border-emerald-900/5">
+    <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="menuDrawerBtn" class="relative w-10 h-10 rounded-full bg-white shadow-sm border border-zinc-200/80 flex items-center justify-center hover:bg-zinc-50 active:scale-95 transition">
+          <i data-lucide="menu" class="w-5 h-5 text-zinc-800"></i>
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white absolute -top-0.5 -right-0.5"></span>
+        </button>
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-[#0A7E4B] text-white font-extrabold text-sm flex items-center justify-center shadow-sm shrink-0 text-[11px]">RC</div>
+          <div class="min-w-0">
+            <span class="font-extrabold text-[17px] tracking-tight text-zinc-900 block leading-none">Royal Caisse</span>
+            <span id="nativeStatusText" class="text-[10px] text-zinc-500 font-medium truncate block mt-0.5">Aucune imprimante · Prêt</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="soundToggleBtn" title="Bip caisse" class="w-9 h-9 rounded-full bg-white border border-zinc-200/80 flex items-center justify-center text-zinc-700 hover:bg-zinc-50">
+          <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+        <button id="heldOrdersBtn" title="Tickets en attente" class="relative h-9 px-2.5 rounded-full bg-white border border-zinc-200/80 flex items-center gap-1 text-xs font-bold text-zinc-700 hover:bg-zinc-50">
+          <i data-lucide="pause-circle" class="w-4 h-4 text-amber-500"></i>
+          <span id="heldCountBadge">0</span>
+        </button>
+        <button id="printerMenuBtn" title="Imprimante 58mm / Ticket" class="w-10 h-10 rounded-2xl bg-[#0A7E4B] hover:bg-[#07633B] active:scale-95 transition text-white flex items-center justify-center shadow-sm relative">
+          <i data-lucide="receipt" class="w-5 h-5"></i>
+          <span id="printerDot" class="w-2.5 h-2.5 rounded-full bg-zinc-300 border-2 border-[#0A7E4B] absolute top-1 right-1"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-5xl mx-auto px-4 pt-3 space-y-4">
+
+    <!-- ==================== TAB 1: DASHBOARD (Counter sales) ==================== -->
+    <section id="tab-dashboard" class="tab-panel space-y-4">
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="dashInvoicesBtn" class="card-soft py-3 px-4 flex items-center justify-center gap-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 transition">
+          <i data-lucide="history" class="w-4 h-4 text-zinc-600"></i> Factures
+        </button>
+        <button id="dashStockBtn" class="card-soft py-3 px-4 flex items-center justify-center gap-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 transition">
+          <i data-lucide="box" class="w-4 h-4 text-zinc-600"></i> Stock
+        </button>
+      </div>
+
+      <button id="dashNewTicketBtn" class="w-full py-3.5 px-5 rounded-full bg-[#0A7E4B] hover:bg-[#07633B] active:scale-[0.99] transition text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm">
+        <i data-lucide="receipt" class="w-4 h-4"></i> Nouveau ticket <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </button>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div>
+          <div class="flex items-center gap-2">
+            <i data-lucide="bar-chart-2" class="w-5 h-5 text-[#0A7E4B]"></i>
+            <h1 class="text-lg font-extrabold text-zinc-900">Ventes au comptoir</h1>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-zinc-200 text-zinc-600 flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="liveClock">Direct</span>
+            </span>
+          </div>
+          <p class="text-xs text-zinc-500 mt-0.5">Tickets enregistrés localement, mis à jour instantanément.</p>
+        </div>
+      </div>
+
+      <!-- Date range pills -->
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="dateRangePills">
+        <button data-range="today" class="range-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Aujourd'hui</button>
+        <button data-range="yesterday" class="range-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Hier</button>
+        <button data-range="7d" class="range-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition bg-[#0A7E4B] text-white">7 derniers jours</button>
+        <button data-range="30d" class="range-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition">30 derniers jours</button>
+        <button data-range="all" class="range-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Tout</button>
+      </div>
+
+      <!-- 2x2 KPI Grid -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="dashKpiGrid"></div>
+
+      <!-- Categories horizontal strip -->
+      <div>
+        <div class="flex items-center gap-1.5 mb-2 text-xs font-bold text-zinc-700">
+          <i data-lucide="layers" class="w-4 h-4 text-[#0A7E4B]"></i> Catégories
+        </div>
+        <div id="dashCategoriesStrip" class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1"></div>
+      </div>
+
+      <!-- Charts -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="card-soft p-4">
+          <h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">CA par paiement</h3>
+          <div class="relative h-48"><canvas id="paymentChart"></canvas></div>
+        </div>
+        <div class="card-soft p-4">
+          <h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">Top produits (DA)</h3>
+          <div class="relative h-48"><canvas id="topProductsChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Segmented Receipt history / Product sales -->
+      <div class="bg-white/70 p-1 rounded-full border border-zinc-200 grid grid-cols-2 gap-1">
+        <button id="segReceipts" class="py-2 rounded-full text-xs font-bold bg-[#0A7E4B] text-white transition">Historique tickets (0)</button>
+        <button id="segProductSales" class="py-2 rounded-full text-xs font-bold text-zinc-600 transition">Ventes produits (0)</button>
+      </div>
+
+      <div class="relative">
+        <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input id="ordersSearch" type="text" placeholder="Rechercher n° ticket, client ou téléphone..." class="w-full pl-10 pr-4 py-2.5 text-sm rounded-full bg-white border border-zinc-200 focus:outline-none focus:border-[#0A7E4B]" />
+      </div>
+
+      <div id="dashListContainer" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 2: NOUVEAU TICKET (POS) ==================== -->
+    <section id="tab-pos" class="tab-panel hidden space-y-3.5">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-full bg-[#0A7E4B] text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="receipt" class="w-5 h-5"></i>
+        </div>
+        <h1 class="text-xl font-extrabold text-zinc-900">Nouveau ticket</h1>
+      </div>
+
+      <!-- Voice bill / Scan barcode / Payment QR -->
+      <div class="grid grid-cols-3 gap-2">
+        <button id="openVoiceBillBtn" class="bg-white hover:bg-zinc-50 active:scale-[0.98] transition py-2.5 px-2 rounded-full border border-zinc-200 text-xs font-bold text-zinc-800 flex items-center justify-center gap-1.5 shadow-sm">
+          <i data-lucide="mic" class="w-3.5 h-3.5 text-zinc-700"></i> <span class="truncate">Ticket vocal</span>
+        </button>
+        <button id="openScannerBtn" class="bg-white hover:bg-zinc-50 active:scale-[0.98] transition py-2.5 px-2 rounded-full border border-zinc-200 text-xs font-bold text-zinc-800 flex items-center justify-center gap-1.5 shadow-sm">
+          <i data-lucide="scan-barcode" class="w-3.5 h-3.5 text-zinc-700"></i> <span class="truncate">Scanner</span>
+        </button>
+        <button id="openQrBtn" class="bg-[#0A7E4B] hover:bg-[#07633B] active:scale-[0.98] transition py-2.5 px-2 rounded-full text-xs font-bold text-white flex items-center justify-center gap-1.5 shadow-sm">
+          <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> <span class="truncate">QR Paiement</span>
+        </button>
+      </div>
+
+      <!-- Today's wallet bar -->
+      <div id="todayWalletCard" class="card-soft px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- Products -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="posSearch" type="text" placeholder="Rechercher produits — Entrée ajoute le 1er" class="w-full pl-10 pr-4 py-2.5 text-sm rounded-full bg-white border border-zinc-200 focus:outline-none focus:border-[#0A7E4B]" />
+          </div>
+          <div id="categoryChips" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+          <div id="posProductGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- Cart panel -->
+        <div class="lg:col-span-5 card-soft overflow-hidden lg:sticky lg:top-[76px]">
+          <div class="px-4 py-3 border-b border-zinc-100 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="shopping-cart" class="w-4 h-4 text-[#0A7E4B]"></i>
+              <h2 class="font-bold text-sm">Panier</h2>
+              <span id="cartCountBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#E3F4EB] text-[#0A7E4B]">0</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button id="holdCartBtn" class="text-[11px] font-semibold text-amber-700 hover:bg-amber-50 px-2 py-1 rounded-lg">Attente</button>
+              <button id="clearCartBtn" class="text-[11px] font-medium text-zinc-500 hover:text-red-600 px-2 py-1 rounded-lg">Vider</button>
+            </div>
+          </div>
+
+          <div class="px-4 py-2.5 bg-zinc-50 border-b border-zinc-100 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-[10px] uppercase font-semibold text-zinc-400">Client</p>
+              <p id="selectedCustomerLabel" class="text-xs font-bold text-zinc-800 truncate">Client de passage</p>
+            </div>
+            <button id="openContactsBtn" class="px-2.5 py-1.5 rounded-full bg-white border border-zinc-200 text-xs font-semibold text-zinc-700 flex items-center gap-1">
+              <i data-lucide="contact" class="w-3.5 h-3.5 text-[#0A7E4B]"></i> Contacts
+            </button>
+          </div>
+
+          <div id="cartItems" class="p-3 space-y-2 max-h-60 overflow-y-auto"></div>
+
+          <div class="px-4 py-3 border-t border-zinc-100 bg-zinc-50/70 space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <div class="flex items-center justify-between">
+                  <label class="text-[10px] font-semibold uppercase text-zinc-500">Remise</label>
+                  <button id="discountModeToggle" type="button" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700">%</button>
+                </div>
+                <input id="discountInput" type="number" min="0" value="0" class="w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-zinc-200 bg-white" />
+              </div>
+              <div>
+                <label class="text-[10px] font-semibold uppercase text-zinc-500">Paiement</label>
+                <select id="paymentMethodSelect" class="w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-zinc-200 bg-white">
+                  <option value="Espèces">Espèces</option>
+                  <option value="Carte / CIB">Carte / CIB</option>
+                  <option value="Crédit">Crédit</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="cashTenderRow" class="space-y-1.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-zinc-600 font-medium">Reçu (DA)</span>
+                <div class="flex items-center gap-2">
+                  <input id="cashReceivedInput" type="number" min="0" placeholder="0" class="w-24 px-2 py-1 text-right text-xs font-semibold rounded-lg border border-zinc-200 bg-white" />
+                  <span id="changeDueText" class="text-[11px] font-bold text-[#0A7E4B]">Rendu: 0 DA</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <button data-cash="exact" class="quick-cash px-2 py-0.5 rounded-md bg-white border border-zinc-200 text-[10px] font-bold">Exact</button>
+                <button data-cash="500" class="quick-cash px-2 py-0.5 rounded-md bg-white border border-zinc-200 text-[10px] font-bold">+500</button>
+                <button data-cash="1000" class="quick-cash px-2 py-0.5 rounded-md bg-white border border-zinc-200 text-[10px] font-bold">+1000</button>
+                <button data-cash="2000" class="quick-cash px-2 py-0.5 rounded-md bg-white border border-zinc-200 text-[10px] font-bold">+2000</button>
+                <button data-cash="5000" class="quick-cash px-2 py-0.5 rounded-md bg-white border border-zinc-200 text-[10px] font-bold">+5000</button>
+              </div>
+            </div>
+
+            <div class="space-y-1 text-xs pt-1 border-t border-zinc-200/70">
+              <div class="flex justify-between text-zinc-600"><span>Sous-total</span><span id="subtotalText">0 DA</span></div>
+              <div class="flex justify-between text-zinc-600"><span>Remise</span><span id="discountText" class="text-red-600">-0 DA</span></div>
+              <div class="flex justify-between text-zinc-600"><span id="taxLabelText">TVA (0%)</span><span id="taxText">0 DA</span></div>
+              <div class="flex justify-between text-base font-extrabold text-zinc-900 pt-1"><span>TOTAL</span><span id="totalText">0 DA</span></div>
+            </div>
+
+            <button id="checkoutBtn" class="w-full py-3 rounded-full bg-[#0A7E4B] hover:bg-[#07633B] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">
+              <i data-lucide="printer" class="w-4 h-4"></i> Enregistrer &amp; Imprimer 58mm
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: STOCK ==================== -->
+    <section id="tab-stock" class="tab-panel hidden space-y-3.5">
+      <div class="card-soft p-4 space-y-3">
+        <div>
+          <h1 class="text-xl font-extrabold text-zinc-900">Stock</h1>
+          <p class="text-xs text-zinc-500">Gérez les produits vendus au comptoir et leurs alertes.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="stockScanBtn" class="py-2.5 px-3 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-bold text-zinc-800 flex items-center justify-center gap-1.5">
+            <i data-lucide="scan-barcode" class="w-4 h-4"></i> Scanner code-barres
+          </button>
+          <button id="addProductBtn" class="py-2.5 px-3 rounded-full bg-[#0A7E4B] hover:bg-[#07633B] text-xs font-bold text-white flex items-center justify-center gap-1.5 shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> Ajouter produit
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button id="exportCsvBtn" class="px-3 py-1.5 rounded-full border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold flex items-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+          </button>
+          <label class="px-3 py-1.5 rounded-full border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i> Import CSV
+            <input id="importCsvInput" type="file" accept=".csv,text/csv,text/plain,*/*" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <div class="relative">
+        <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input id="stockSearch" type="text" placeholder="Rechercher nom, code-barres ou catégorie..." class="w-full pl-10 pr-4 py-2.5 text-sm rounded-full bg-white border border-zinc-200 focus:outline-none focus:border-[#0A7E4B]" />
+      </div>
+
+      <div class="flex gap-2" id="stockFilterPills">
+        <button data-sf="all" class="sf-btn px-4 py-1.5 rounded-full text-xs font-bold bg-[#18181B] text-white">Tous</button>
+        <button data-sf="low" class="sf-btn px-4 py-1.5 rounded-full text-xs font-bold bg-white border border-zinc-200 text-zinc-700">Stock bas</button>
+        <button data-sf="out" class="sf-btn px-4 py-1.5 rounded-full text-xs font-bold bg-white border border-zinc-200 text-zinc-700">Rupture</button>
+      </div>
+
+      <div id="stockListContainer" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 4: QO BOOK (Clients, Calculatrice, Cashbook) ==================== -->
+    <section id="tab-qobook" class="tab-panel hidden space-y-3.5">
+      <div class="card-soft p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="book-open" class="w-5 h-5 text-zinc-900"></i>
+            <h1 class="text-xl font-extrabold text-zinc-900">Qo Book</h1>
+          </div>
+          <button id="qoReportsBtn" class="px-3.5 py-1.5 rounded-full border border-zinc-200 text-xs font-bold text-[#0B57D0] flex items-center gap-1.5 hover:bg-blue-50">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Rapports
+          </button>
+        </div>
+        <div class="grid grid-cols-2 divide-x divide-zinc-200 pt-1">
+          <div class="pr-3">
+            <p class="text-[11px] text-zinc-500 font-medium">À donner</p>
+            <p id="qoGiveTotal" class="text-xl font-extrabold text-zinc-900 mt-0.5">0 DA</p>
+          </div>
+          <div class="pl-4">
+            <p class="text-[11px] text-zinc-500 font-medium">À recevoir</p>
+            <p id="qoGetTotal" class="text-xl font-extrabold text-[#0A7E4B] mt-0.5">0 DA</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bulk WhatsApp reminder -->
+      <div class="card-soft p-3.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-[#E3F4EB] text-[#0A7E4B] flex items-center justify-center shrink-0">
+            <i data-lucide="bell-ring" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-zinc-900">Rappel groupé</p>
+            <p class="text-[11px] text-zinc-500 truncate">Rappeler les clients en crédit sur WhatsApp</p>
+          </div>
+        </div>
+        <button id="bulkReminderBtn" class="shrink-0 px-4 py-1.5 rounded-full bg-[#0A7E4B] hover:bg-[#07633B] text-white text-xs font-bold">Envoyer</button>
+      </div>
+
+      <!-- Sub tabs: Clients / Calculatrice / Livre de caisse -->
+      <div class="grid grid-cols-3 gap-2">
+        <button data-qotab="customers" class="qo-sub-btn py-2.5 rounded-full text-xs font-bold bg-[#0B57D0] text-white transition">Clients</button>
+        <button data-qotab="calculator" class="qo-sub-btn py-2.5 rounded-full text-xs font-bold bg-white border border-zinc-200 text-zinc-700 transition">Calculatrice</button>
+        <button data-qotab="cashbook" class="qo-sub-btn py-2.5 rounded-full text-xs font-bold bg-white border border-zinc-200 text-zinc-700 transition">Livre de caisse</button>
+      </div>
+
+      <!-- QoBook: Customers -->
+      <div id="qo-customers" class="qo-panel space-y-3">
+        <div class="flex gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="qoCustSearch" type="text" placeholder="Rechercher un client..." class="w-full pl-10 pr-3 py-2 text-xs rounded-full bg-white border border-zinc-200" />
+          </div>
+          <button id="addCustomerBtn" class="px-4 py-2 rounded-full bg-[#0B57D0] hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 shrink-0 shadow-sm">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Client
+          </button>
+        </div>
+        <div id="qoCustomersList" class="space-y-2"></div>
+      </div>
+
+      <!-- QoBook: Calculator inline -->
+      <div id="qo-calculator" class="qo-panel hidden">
+        <div id="inlineCalcHost" class="card-soft p-4 max-w-sm mx-auto"></div>
+      </div>
+
+      <!-- QoBook: Cashbook -->
+      <div id="qo-cashbook" class="qo-panel hidden space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <button id="cbInBtn" class="py-2.5 rounded-full bg-[#0A7E4B] text-white text-xs font-bold">+ Entrée caisse</button>
+          <button id="cbOutBtn" class="py-2.5 rounded-full bg-red-600 text-white text-xs font-bold">− Sortie caisse</button>
+        </div>
+        <div id="cashbookList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: IMPRIMANTE 58MM (accessible via bouton vert / menu) ==================== -->
+    <section id="tab-printer" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-6 space-y-3.5">
+          <div class="card-soft p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="printer" class="w-4 h-4 text-[#0A7E4B]"></i> Imprimante 58mm / 384 dots</h2>
+              <span id="printerBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-600">Déconnectée</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                <p class="text-[10px] uppercase font-semibold text-zinc-400">Nom / Adresse</p>
+                <p id="printerInfoName" class="font-bold text-zinc-900 mt-0.5 truncate">Aucune</p>
+                <p id="printerInfoAddr" class="text-[10px] font-mono-receipt text-zinc-500 truncate">—</p>
+              </div>
+              <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                <p class="text-[10px] uppercase font-semibold text-zinc-400">Transport</p>
+                <p id="printerInfoKind" class="font-bold text-zinc-900 mt-0.5">Non défini</p>
+                <p id="nativeBridgeStateText" class="text-[10px] text-zinc-500">Mode navigateur</p>
+              </div>
+            </div>
+            <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1">
+              <div class="flex justify-between text-xs">
+                <span class="font-semibold text-zinc-700">Densité thermique</span>
+                <span id="thresholdValueText" class="font-mono-receipt font-bold text-[#0A7E4B]">185 000</span>
+              </div>
+              <input id="thresholdSlider" type="range" min="110000" max="235000" step="5000" value="185000" class="w-full accent-[#0A7E4B]" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btnSelectBt" class="px-3.5 py-2 rounded-full bg-zinc-900 text-white text-xs font-semibold flex items-center gap-1.5"><i data-lucide="bluetooth" class="w-3.5 h-3.5"></i> Bluetooth</button>
+              <button id="btnSelectUsb" class="px-3.5 py-2 rounded-full bg-zinc-100 text-zinc-900 text-xs font-semibold flex items-center gap-1.5"><i data-lucide="usb" class="w-3.5 h-3.5"></i> USB OTG</button>
+              <button id="btnTestPrint" class="px-3.5 py-2 rounded-full bg-[#0A7E4B] text-white text-xs font-semibold flex items-center gap-1.5"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Test</button>
+              <button id="btnDisconnectPrinter" class="px-3 py-2 rounded-full border border-zinc-200 text-xs font-semibold">Oublier</button>
+            </div>
+          </div>
+
+          <div class="card-soft p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-sm">Flux ESC/POS (GS v 0)</h3>
+              <div class="flex gap-1.5">
+                <button id="copyHexBtn" class="px-2.5 py-1 rounded-full bg-zinc-100 text-[11px] font-semibold">Copier Hex</button>
+                <button id="downloadBinBtn" class="px-2.5 py-1 rounded-full bg-zinc-900 text-white text-[11px] font-semibold">.bin</button>
+              </div>
+            </div>
+            <div class="flex gap-4 text-xs text-zinc-600">
+              <span>Hauteur : <b id="rasterHeightText">0 px</b></span>
+              <span>Taille : <b id="rasterBytesText">0 o</b></span>
+            </div>
+            <pre id="escposHexPreview" class="bg-zinc-950 text-emerald-400 text-[10px] font-mono-receipt p-3 rounded-xl overflow-x-auto max-h-36">Aucun flux généré.</pre>
+          </div>
+
+          <div class="card-soft p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-sm">Journal des ponts natifs</h3>
+              <button id="clearBridgeLogBtn" class="text-[11px] text-zinc-500">Effacer</button>
+            </div>
+            <div id="bridgeLog" class="bg-zinc-950 text-zinc-200 rounded-xl p-3 font-mono-receipt text-[10px] max-h-36 overflow-y-auto space-y-1"></div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 flex flex-col items-center space-y-3">
+          <div class="w-full card-soft px-4 py-2.5 flex items-center justify-between">
+            <span class="text-xs font-bold">Aperçu thermique 1-bit (384 dots)</span>
+            <button id="windowPrintBtn" class="px-3 py-1 rounded-full bg-zinc-100 text-xs font-semibold">Imprimer</button>
+          </div>
+          <div class="receipt-paper rounded-sm overflow-hidden" id="printArea">
+            <div class="receipt-zigzag"></div>
+            <canvas id="receiptCanvas" width="384" height="520" class="block w-full h-auto bg-white"></canvas>
+            <div class="receipt-zigzag rotate-180"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: PARAMETRES ==================== -->
+    <section id="tab-settings" class="tab-panel hidden">
+      <div class="card-soft p-5 max-w-xl mx-auto space-y-4">
+        <h1 class="text-lg font-extrabold text-zinc-900">Paramètres</h1>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="sm:col-span-2">
+            <label class="font-semibold text-zinc-700">Nom du magasin</label>
+            <input id="setStoreName" type="text" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+          <div>
+            <label class="font-semibold text-zinc-700">Adresse</label>
+            <input id="setStoreAddr" type="text" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+          <div>
+            <label class="font-semibold text-zinc-700">Téléphone</label>
+            <input id="setStorePhone" type="text" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="font-semibold text-zinc-700">Pied de ticket</label>
+            <input id="setReceiptFooter" type="text" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+          <div>
+            <label class="font-semibold text-zinc-700">TVA (%)</label>
+            <input id="setTaxRate" type="number" min="0" max="50" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+          <div>
+            <label class="font-semibold text-zinc-700">Copies (1–5)</label>
+            <input id="setCopies" type="number" min="1" max="5" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+          <div class="sm:col-span-2 flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+            <span class="font-semibold">Découpe automatique (GS V B 0)</span>
+            <input id="setAutoCut" type="checkbox" class="w-4 h-4 accent-[#0A7E4B]" />
+          </div>
+          <div class="sm:col-span-2 flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+            <span class="font-semibold">Code-barres sur le ticket</span>
+            <input id="setShowBarcode" type="checkbox" class="w-4 h-4 accent-[#0A7E4B]" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="font-semibold text-zinc-700">Origine distante (mode wrapper APK)</label>
+            <input id="setOriginUrl" type="text" readonly class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-500 font-mono-receipt" value="https://orderqo.site/auth" />
+          </div>
+        </div>
+        <div class="flex justify-between pt-2">
+          <button id="resetDemoBtn" class="px-3 py-2 rounded-full border border-zinc-200 text-xs font-semibold text-zinc-600">Réinitialiser</button>
+          <button id="saveSettingsBtn" class="px-5 py-2 rounded-full bg-[#0A7E4B] text-white text-xs font-bold">Enregistrer</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FLOATING BOTTOM NAVIGATION BAR (fidèle aux captures : Dashboard, Nouveau ticket, [Calculator], Stock, Qo Book) -->
+  <nav class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-md bg-white/95 backdrop-blur-md rounded-[28px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-zinc-200/70 px-2 py-1.5 flex items-center justify-between">
+    <button data-tab="dashboard" class="bottom-nav-btn flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition text-[#0A7E4B] bg-[#E3F4EB]">
+      <i data-lucide="layout-grid" class="w-5 h-5"></i>
+      <span class="text-[10px] font-bold">Dashboard</span>
+    </button>
+    <button data-tab="pos" class="bottom-nav-btn flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition text-zinc-500">
+      <i data-lucide="receipt" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold whitespace-nowrap">Ticket</span>
+    </button>
+    <div class="px-1 -mt-7">
+      <button id="fabCalcBtn" title="Calculatrice rapide" class="w-14 h-14 rounded-full bg-[#18181B] hover:bg-black active:scale-95 transition text-white flex items-center justify-center shadow-[0_8px_20px_rgba(0,0,0,0.3)] border-4 border-white">
+        <i data-lucide="calculator" class="w-6 h-6"></i>
+      </button>
+    </div>
+    <button data-tab="stock" class="bottom-nav-btn flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition text-zinc-500">
+      <i data-lucide="box" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold">Stock</span>
+    </button>
+    <button data-tab="qobook" class="bottom-nav-btn flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition text-zinc-500">
+      <i data-lucide="book-open" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold">Qo Book</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Hamburger Drawer Menu -->
+  <div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex">
+    <div class="bg-white w-72 max-w-[82vw] h-full shadow-2xl p-5 flex flex-col gap-3">
+      <div class="flex items-center justify-between pb-3 border-b border-zinc-100">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-[#0A7E4B] text-white font-extrabold text-sm flex items-center justify-center text-[11px]">RC</div>
+          <div>
+            <p class="font-extrabold text-sm leading-none">Royal Caisse</p>
+            <p class="text-[10px] text-zinc-400 mt-0.5">v3.0 · Hors ligne &amp; 58mm</p>
+          </div>
+        </div>
+        <button data-close="menuModal" class="p-1.5 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-1 text-sm font-semibold">
+        <button data-menu-tab="dashboard" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-zinc-100 flex items-center gap-2.5"><i data-lucide="layout-grid" class="w-4 h-4 text-[#0A7E4B]"></i> Dashboard</button>
+        <button data-menu-tab="pos" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-zinc-100 flex items-center gap-2.5"><i data-lucide="receipt" class="w-4 h-4 text-[#0A7E4B]"></i> Nouveau ticket</button>
+        <button data-menu-tab="stock" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-zinc-100 flex items-center gap-2.5"><i data-lucide="box" class="w-4 h-4 text-[#0A7E4B]"></i> Stock</button>
+        <button data-menu-tab="qobook" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-zinc-100 flex items-center gap-2.5"><i data-lucide="book-open" class="w-4 h-4 text-[#0B57D0]"></i> Qo Book</button>
+        <button data-menu-tab="printer" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-zinc-100 flex items-center gap-2.5"><i data-lucide="printer" class="w-4 h-4 text-zinc-700"></i> Imprimante 58mm &amp; ESC/POS</button>
+        <button data-menu-tab="settings" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-zinc-100 flex items-center gap-2.5"><i data-lucide="settings" class="w-4 h-4 text-zinc-700"></i> Paramètres</button>
+      </div>
+    </div>
+    <div class="flex-1" data-close="menuModal"></div>
+  </div>
+
+  <!-- Voice Bill Modal (fidèle à 1000076336.jpg) -->
+  <div id="voiceModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-zinc-900">Ticket vocal (Voice bill)</h3>
+        <button data-close="voiceModal" class="p-1.5 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs text-zinc-500">Parlez ou écrivez : <i>"2 amandes et 1 cajou"</i>, <i>"retirer 1 pistache"</i>, <i>"total"</i>.</p>
+      <p id="voiceNotice" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></p>
+      <div class="flex items-center gap-2">
+        <select id="voiceLang" class="flex-1 px-3 py-2 rounded-xl border border-zinc-200 text-xs font-semibold bg-white">
+          <option value="fr-FR">Français</option>
+          <option value="ar-DZ">العربية (DZ)</option>
+          <option value="en-US">English</option>
+        </select>
+        <button id="voiceStartBtn" class="px-4 py-2 rounded-full bg-[#0A7E4B] hover:bg-[#07633B] text-white text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="mic" class="w-4 h-4"></i> <span id="voiceBtnLabel">Parler</span>
+        </button>
+      </div>
+      <div class="flex gap-2">
+        <input id="voiceTextInput" type="text" placeholder="Ex: 2 amandes et 1 cajou" class="flex-1 px-3.5 py-2.5 text-xs rounded-full border border-zinc-200 bg-zinc-50" />
+        <button id="voiceSendBtn" class="px-4 py-2 rounded-full bg-zinc-900 text-white text-xs font-bold">Ajouter</button>
+      </div>
+      <div class="rounded-2xl border border-zinc-200 p-3 space-y-2 bg-zinc-50/60">
+        <div class="flex justify-between text-xs font-bold">
+          <span id="voicePreviewCount">Aperçu · 0 article</span>
+          <span id="voicePreviewTotal">0 DA</span>
+        </div>
+        <div id="voicePreviewList" class="text-xs text-zinc-600 max-h-32 overflow-y-auto space-y-1">Aucun article.</div>
+      </div>
+      <button id="voiceApplyBtn" class="w-full py-3 rounded-full bg-[#0A7E4B] text-white text-xs font-bold">Appliquer au ticket</button>
+    </div>
+  </div>
+
+  <!-- Scan to Bill Modal (fidèle à 1000076335.jpg) -->
+  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-3.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="scan-barcode" class="w-5 h-5 text-[#0A7E4B]"></i>
+          <h3 class="text-base font-extrabold text-zinc-900">Scanner pour facturer</h3>
+        </div>
+        <button data-close="scannerModal" class="p-1.5 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs text-zinc-500">Un lecteur USB/Bluetooth fonctionne directement ici, ou saisissez le SKU manuellement.</p>
+      <div class="relative h-48 rounded-2xl bg-zinc-900 overflow-hidden flex flex-col items-center justify-center text-white/80 text-xs">
+        <video id="scannerVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover hidden"></video>
+        <div class="scan-laser pointer-events-none z-10"></div>
+        <div class="w-52 h-24 border-2 border-emerald-400/80 rounded-xl flex items-center justify-center z-10 pointer-events-none">
+          <span id="scannerStatusBadge" class="text-[11px] bg-black/55 px-2.5 py-1 rounded-full backdrop-blur-sm">Activation caméra...</span>
+        </div>
+        <div class="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+          <button type="button" id="toggleFlashBtn" class="px-3 py-1.5 rounded-full bg-white/85 text-zinc-900 text-[11px] font-bold flex items-center gap-1 shadow">
+            <i data-lucide="flashlight" class="w-3.5 h-3.5"></i> Flash
+          </button>
+          <button type="button" id="retryCamBtn" class="px-3 py-1.5 rounded-full bg-[#0A7E4B] text-white text-[11px] font-bold shadow hidden">
+            Réessayer
+          </button>
+        </div>
+      </div>
+      <p id="cameraNotice" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></p>
+      <div class="flex gap-2">
+        <input id="barcodeInput" type="text" placeholder="Taper ou scanner un code (ex: FRU-001)" class="flex-1 px-3.5 py-2.5 text-xs rounded-full border border-zinc-200 font-mono-receipt" />
+        <button id="barcodeUseBtn" class="px-4 py-2 rounded-full bg-[#0A7E4B] text-white text-xs font-bold">Utiliser</button>
+      </div>
+      <div id="scannedQuickChips" class="flex flex-wrap gap-1.5"></div>
+      <div class="flex items-center justify-between pt-2 border-t border-zinc-100 text-xs">
+        <span id="scanSummaryText" class="font-semibold text-zinc-700">Panier : 0 article</span>
+        <button data-close="scannerModal" class="px-5 py-2 rounded-full bg-[#0A7E4B] text-white font-bold">Terminé → Ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment QR Modal -->
+  <div id="qrModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xs rounded-3xl p-5 shadow-2xl text-center space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">QR Paiement</h3>
+        <button data-close="qrModal" class="p-1 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <canvas id="qrCanvas" width="200" height="200" class="mx-auto rounded-2xl border border-zinc-200 bg-white"></canvas>
+      <p id="qrAmountText" class="text-xl font-extrabold text-[#0A7E4B]">0 DA</p>
+      <p class="text-[11px] text-zinc-500">Présentez ce QR au client ou copiez les infos de paiement.</p>
+      <button data-close="qrModal" class="w-full py-2.5 rounded-full bg-zinc-900 text-white text-xs font-bold">Fermer</button>
+    </div>
+  </div>
+
+  <!-- Calculator Modal (Royal Caisse CALC — fidèle à 1000076353.jpg) -->
+  <div id="calcModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="calcSheet" class="bg-white w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] p-4 shadow-2xl space-y-3 transition-all">
+      <div class="w-10 h-1 rounded-full bg-zinc-200 mx-auto sm:hidden"></div>
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-1.5">
+          <span class="font-extrabold text-sm text-zinc-900">Royal Caisse</span>
+          <span class="text-[11px] font-extrabold tracking-wide text-[#0A7E4B]">CALC</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="calcExpandBtn" title="Plein écran" class="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-600"><i data-lucide="maximize-2" class="w-4 h-4"></i></button>
+          <button data-close="calcModal" class="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+      <div id="modalCalcHost"></div>
+    </div>
+  </div>
+
+  <!-- Printer Menu Modal -->
+  <div id="printerModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Imprimante 58mm / 384 dots</h3>
+        <button data-close="printerModal" class="p-1 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="printerModalBody" class="p-3 space-y-1.5"></div>
+    </div>
+  </div>
+
+  <!-- Held Orders Modal -->
+  <div id="heldModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Tickets en attente</h3>
+        <button data-close="heldModal" class="p-1 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="heldOrdersList" class="p-3 space-y-2 max-h-80 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Contacts Modal -->
+  <div id="contactsModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Contacts &amp; Clients</h3>
+        <button data-close="contactsModal" class="p-1 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-3 border-b border-zinc-100">
+        <input id="contactsSearch" type="text" placeholder="Chercher..." class="w-full px-3 py-2 text-xs rounded-full border border-zinc-200" />
+      </div>
+      <div id="contactsList" class="p-2 max-h-72 overflow-y-auto divide-y divide-zinc-100"></div>
+    </div>
+  </div>
+
+  <!-- Product Modal -->
+  <div id="productModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 id="productModalTitle" class="font-extrabold text-sm">Nouveau produit</h3>
+        <button data-close="productModal" class="p-1 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="productForm" class="p-5 space-y-3 text-xs">
+        <input type="hidden" id="prodId" />
+        <div>
+          <label class="font-semibold text-zinc-700">Nom du produit</label>
+          <input id="prodName" type="text" required class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-zinc-700">Code / SKU</label>
+            <input id="prodSku" type="text" required class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200 font-mono-receipt" />
+          </div>
+          <div>
+            <label class="font-semibold text-zinc-700">Catégorie</label>
+            <select id="prodCat" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200 bg-white">
+              <option>Fruits secs</option><option>Graines</option><option>Boissons</option><option>Snacks</option><option>Emballages</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-zinc-700">Prix (DA)</label>
+            <input id="prodPrice" type="number" min="0" required class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+          <div>
+            <label class="font-semibold text-zinc-700">Stock</label>
+            <input id="prodStock" type="number" min="0" required class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close="productModal" class="px-4 py-2 rounded-full border border-zinc-200 font-semibold">Annuler</button>
+          <button type="submit" class="px-5 py-2 rounded-full bg-[#0A7E4B] text-white font-bold">Sauvegarder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Customer Modal -->
+  <div id="customerModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Nouveau client</h3>
+        <button data-close="customerModal" class="p-1 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="customerForm" class="p-5 space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-zinc-700">Nom</label>
+          <input id="custName" type="text" required class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+        </div>
+        <div>
+          <label class="font-semibold text-zinc-700">Téléphone</label>
+          <input id="custPhone" type="tel" placeholder="0550 00 00 00" class="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-200" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-full bg-[#0B57D0] text-white font-bold">Ajouter</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full bg-zinc-900 text-white text-xs font-semibold shadow-lg transition-all duration-200 opacity-0 pointer-events-none"></div>
+
+  <script>
+    const STORAGE_KEY = 'royal_caisse_v1';
+
+    const DEFAULT_PRODUCTS = [
+      { id: 'p1', name: 'Amandes grillées 1 kg', sku: 'FRU-001', cat: 'Fruits secs', price: 1850, stock: 42 },
+      { id: 'p2', name: 'Noix de cajou 1 kg', sku: 'FRU-002', cat: 'Fruits secs', price: 2400, stock: 28 },
+      { id: 'p3', name: 'Pistaches salées 1 kg', sku: 'FRU-003', cat: 'Fruits secs', price: 3200, stock: 8 },
+      { id: 'p4', name: 'Noisettes concassées 1 kg', sku: 'FRU-004', cat: 'Fruits secs', price: 2150, stock: 34 },
+      { id: 'p5', name: 'Graines de sésame 1 kg', sku: 'GRA-001', cat: 'Graines', price: 650, stock: 60 },
+      { id: 'p6', name: 'Graines de courge 1 kg', sku: 'GRA-002', cat: 'Graines', price: 1400, stock: 25 },
+      { id: 'p7', name: 'Cacahuètes grillées 5 kg', sku: 'FRU-005', cat: 'Fruits secs', price: 2700, stock: 0 },
+      { id: 'p8', name: 'Mélange énergie 1 kg', sku: 'SNK-001', cat: 'Snacks', price: 1950, stock: 31 },
+      { id: 'p9', name: 'Eau minérale 1.5L', sku: 'BOI-001', cat: 'Boissons', price: 50, stock: 120 },
+      { id: 'p10', name: 'Café expresso', sku: 'BOI-002', cat: 'Boissons', price: 120, stock: 99 },
+      { id: 'p11', name: 'Bidon vide 1 kg', sku: 'EMB-001', cat: 'Emballages', price: 65, stock: 300 },
+      { id: 'p12', name: 'Bidon vide 5 kg', sku: 'EMB-002', cat: 'Emballages', price: 180, stock: 140 }
+    ];
+
+    const DEFAULT_CUSTOMERS = [
+      { name: 'Client de passage', tel: [], give: 0 },
+      { name: 'Supérette El Baraka', tel: ['0550 12 34 56'], give: 0 },
+      { name: 'Pâtisserie Les Palmiers', tel: ['0661 88 22 10'], give: 0 },
+      { name: 'Épicerie Centrale Bordj', tel: ['0770 45 90 11'], give: 0 }
+    ];
+
+    const SIM_BT_PRINTERS = [
+      { name: 'XP-58IIH Thermal', address: '66:22:3A:11:9E:04', paired: true },
+      { name: 'MTP-II 58mm BT', address: '00:11:22:AA:BB:CC', paired: true }
+    ];
+    const SIM_USB_PRINTERS = [
+      { name: 'USB Thermal Printer 58mm', address: '/dev/bus/usb/001/004' }
+    ];
+
+    const DEFAULT_STATE = {
+      activeTab: 'dashboard',
+      dateRange: '7d',
+      dashSeg: 'receipts',
+      stockFilter: 'all',
+      search: '',
+      category: 'Tous',
+      products: DEFAULT_PRODUCTS,
+      customers: DEFAULT_CUSTOMERS,
+      cashbook: [],
+      cart: [],
+      heldCarts: [],
+      discountValue: 0,
+      discountMode: 'pct',
+      paymentMethod: 'Espèces',
+      customer: { name: 'Client de passage', tel: [] },
+      orders: [],
+      submittedJobs: {},
+      soundEnabled: true,
+      luminanceThreshold: 185000,
+      printer: { name: '', kind: '', address: '', connected: false, status: 'Sélection requise' },
+      settings: {
+        storeName: 'Royal Caisse',
+        storeAddr: 'Centre-ville, Bordj Ghédir',
+        storePhone: '0550 00 00 00',
+        receiptFooter: 'Merci pour votre visite !',
+        taxRate: 0,
+        copies: 1,
+        autoCut: true,
+        showBarcode: true
+      },
+      lastEscposBytes: null,
+      lastOrderForPreview: null
+    };
+
+    let state = loadState();
+    let bridgeLogs = [];
+    let voiceTempItems = [];
+    let audioCtx = null;
+    let paymentChartInstance = null;
+    let topProductsChartInstance = null;
+    let calcExpr = '0';
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('orderqo_pos_repro_v3') || localStorage.getItem('orderqo_pos_repro_v2');
+        if (raw) {
+          const p = JSON.parse(raw);
+          return {
+            ...DEFAULT_STATE,
+            ...p,
+            settings: { ...DEFAULT_STATE.settings, ...(p.settings || {}) },
+            printer: { ...DEFAULT_STATE.printer, ...(p.printer || {}) },
+            customers: Array.isArray(p.customers) ? p.customers : DEFAULT_CUSTOMERS,
+            cashbook: Array.isArray(p.cashbook) ? p.cashbook : [],
+            heldCarts: Array.isArray(p.heldCarts) ? p.heldCarts : []
+          };
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, lastEscposBytes: null }));
+      } catch (e) {}
+    }
+
+    function formatDA(n) { return Math.round(Number(n) || 0).toLocaleString('fr-FR') + ' DA'; }
+    function beep(freq = 880, dur = 0.05) {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = freq; g.gain.setValueAtTime(0.07, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.remove('opacity-0', 'pointer-events-none');
+      clearTimeout(window.__tt); window.__tt = setTimeout(() => el.classList.add('opacity-0', 'pointer-events-none'), 2400);
+    }
+    function logBridge(channel, payload) {
+      bridgeLogs.unshift({ time: new Date().toLocaleTimeString('fr-FR'), channel, payload });
+      if (bridgeLogs.length > 40) bridgeLogs.pop();
+      renderBridgeLog();
+    }
+    function hasAndroidLocalPrint() {
+      return typeof window.orderqoLocalPrint !== 'undefined' && typeof window.orderqoLocalPrint.printEscPosBase64 === 'function';
+    }
+    function bytesToBase64(bytes) {
+      let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s);
+    }
+
+    function updateNativeStatus(msg) {
+      state.printer.status = msg;
+      document.getElementById('nativeStatusText').textContent = `${state.printer.name || 'Aucune imprimante'} · ${msg}`;
+      document.getElementById('printerDot').className = state.printer.connected
+        ? 'w-2.5 h-2.5 rounded-full bg-emerald-300 border-2 border-[#0A7E4B] absolute top-1 right-1'
+        : 'w-2.5 h-2.5 rounded-full bg-zinc-300 border-2 border-[#0A7E4B] absolute top-1 right-1';
+      const bs = document.getElementById('nativeBridgeStateText');
+      if (bs) bs.textContent = hasAndroidLocalPrint() ? 'Pont Android actif' : 'Mode navigateur';
+      saveState();
+    }
+
+    // Navigation
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const t = document.getElementById('tab-' + tab);
+      if (t) t.classList.remove('hidden');
+
+      document.querySelectorAll('.bottom-nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('text-[#0A7E4B]', active);
+        btn.classList.toggle('bg-[#E3F4EB]', active);
+        btn.classList.toggle('text-zinc-500', !active);
+      });
+
+      if (tab === 'dashboard') renderDashboard();
+      if (tab === 'pos') { renderCategories(); renderProductGrid(); renderCart(); renderTodayWallet(); }
+      if (tab === 'stock') renderStockList();
+      if (tab === 'qobook') { renderQoBook(); mountCalc('inlineCalcHost'); }
+      if (tab === 'printer') {
+        renderPrinterPanel();
+        if (state.lastOrderForPreview) drawReceiptAndRasterize(state.lastOrderForPreview);
+        else drawSampleReceipt();
+      }
+      if (tab === 'settings') renderSettings();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ==================== DASHBOARD ====================
+    function getFilteredOrders() {
+      const now = Date.now();
+      const day = 86400000;
+      const startToday = new Date(); startToday.setHours(0,0,0,0);
+      return state.orders.filter(o => {
+        const ts = new Date(o.date).getTime();
+        if (state.dateRange === 'today') return ts >= startToday.getTime();
+        if (state.dateRange === 'yesterday') return ts >= startToday.getTime() - day && ts < startToday.getTime();
+        if (state.dateRange === '7d') return ts >= now - 7 * day;
+        if (state.dateRange === '30d') return ts >= now - 30 * day;
+        return true;
+      });
+    }
+
+    function renderDashboard() {
+      document.getElementById('liveClock').textContent = 'Direct · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const orders = getFilteredOrders();
+      const sales = orders.reduce((s, o) => s + o.total, 0);
+      const collected = orders.filter(o => o.paymentMethod !== 'Crédit').reduce((s, o) => s + o.total, 0);
+      const outstanding = sales - collected;
+      const itemsCount = orders.reduce((s, o) => s + o.items.reduce((a, b) => a + b.qty, 0), 0);
+      const avg = orders.length ? sales / orders.length : 0;
+
+      document.getElementById('dashKpiGrid').innerHTML = `
+        <div class="card-soft p-4">
+          <div class="flex justify-between text-xs text-zinc-500 font-medium"><span>Ventes</span><i data-lucide="trending-up" class="w-4 h-4 text-[#0A7E4B]"></i></div>
+          <p class="text-xl font-extrabold text-zinc-900 mt-2">${formatDA(sales)}</p>
+        </div>
+        <div class="card-soft p-4">
+          <div class="flex justify-between text-xs text-zinc-500 font-medium"><span>Encaissé</span><i data-lucide="wallet" class="w-4 h-4 text-[#0A7E4B]"></i></div>
+          <p class="text-xl font-extrabold text-zinc-900 mt-2">${formatDA(collected)}</p>
+        </div>
+        <div class="card-soft p-4">
+          <div class="flex justify-between text-xs text-zinc-500 font-medium"><span>Reste dû</span><i data-lucide="banknote" class="w-4 h-4 text-amber-600"></i></div>
+          <p class="text-xl font-extrabold text-zinc-900 mt-2">${formatDA(outstanding)}</p>
+        </div>
+        <div class="card-soft p-4">
+          <div class="flex justify-between text-xs text-zinc-500 font-medium"><span>Tickets</span><i data-lucide="receipt" class="w-4 h-4 text-[#0A7E4B]"></i></div>
+          <p class="text-xl font-extrabold text-zinc-900 mt-2">${orders.length}</p>
+          <p class="text-[10px] text-zinc-400 mt-0.5">${itemsCount} articles · moy. ${formatDA(avg)}</p>
+        </div>
+      `;
+
+      // Categories strip
+      const catMap = { 'Tous': { total: sales, count: orders.length } };
+      orders.forEach(o => o.items.forEach(it => {
+        const p = state.products.find(x => x.id === it.id);
+        const c = p ? p.cat : 'Autre';
+        if (!catMap[c]) catMap[c] = { total: 0, count: 0 };
+        catMap[c].total += it.price * it.qty;
+        catMap[c].count += it.qty;
+      }));
+      document.getElementById('dashCategoriesStrip').innerHTML = Object.entries(catMap).map(([c, v]) => `
+        <div class="min-w-[130px] card-soft p-3 border ${c === 'Tous' ? 'border-[#0A7E4B]/50' : ''}">
+          <p class="text-xs font-bold text-zinc-700">${c}</p>
+          <p class="text-sm font-extrabold text-zinc-900 mt-1">${formatDA(v.total)}</p>
+          <p class="text-[10px] text-zinc-400">${v.count} ${c === 'Tous' ? 'tickets' : 'vendus'}</p>
+        </div>
+      `).join('');
+
+      document.getElementById('segReceipts').textContent = `Historique tickets (${orders.length})`;
+      const prodAgg = {};
+      orders.forEach(o => o.items.forEach(it => {
+        if (!prodAgg[it.name]) prodAgg[it.name] = { qty: 0, total: 0 };
+        prodAgg[it.name].qty += it.qty; prodAgg[it.name].total += it.price * it.qty;
+      }));
+      document.getElementById('segProductSales').textContent = `Ventes produits (${Object.keys(prodAgg).length})`;
+
+      const q = document.getElementById('ordersSearch').value.trim().toLowerCase();
+      const box = document.getElementById('dashListContainer');
+      if (state.dashSeg === 'receipts') {
+        const list = orders.filter(o => !q || o.num.toLowerCase().includes(q) || o.customer.name.toLowerCase().includes(q));
+        box.innerHTML = list.length ? list.map(o => `
+          <div class="card-soft px-4 py-3 flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-extrabold text-zinc-900 font-mono-receipt">${o.num} <span class="font-sans font-semibold text-zinc-500">· ${o.customer.name}</span></p>
+              <p class="text-[11px] text-zinc-400">${new Date(o.date).toLocaleString('fr-FR')} · ${o.paymentMethod}</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-extrabold">${formatDA(o.total)}</span>
+              <button data-reprint="${o.id}" class="px-2.5 py-1.5 rounded-full bg-[#E3F4EB] text-[#0A7E4B] text-[11px] font-bold">58mm</button>
+            </div>
+          </div>
+        `).join('') : `<div class="card-soft p-8 text-center text-xs text-zinc-400">Aucun ticket enregistré sur cette période.</div>`;
+        box.querySelectorAll('[data-reprint]').forEach(btn => btn.addEventListener('click', () => {
+          state.lastOrderForPreview = state.orders.find(x => x.id === btn.dataset.reprint);
+          switchTab('printer');
+        }));
+      } else {
+        const rows = Object.entries(prodAgg).filter(([n]) => !q || n.toLowerCase().includes(q)).sort((a,b) => b[1].total - a[1].total);
+        box.innerHTML = rows.length ? rows.map(([name, d]) => `
+          <div class="card-soft px-4 py-3 flex items-center justify-between text-xs">
+            <div><p class="font-bold text-zinc-900">${name}</p><p class="text-zinc-400">${d.qty} vendu(s)</p></div>
+            <span class="font-extrabold text-[#0A7E4B]">${formatDA(d.total)}</span>
+          </div>
+        `).join('') : `<div class="card-soft p-8 text-center text-xs text-zinc-400">Aucune vente produit.</div>`;
+      }
+
+      renderCharts(orders);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderCharts(orders) {
+      if (typeof Chart === 'undefined') return;
+      const byPay = { 'Espèces': 0, 'Carte / CIB': 0, 'Crédit': 0 };
+      const byProd = {};
+      orders.forEach(o => {
+        byPay[o.paymentMethod] = (byPay[o.paymentMethod] || 0) + o.total;
+        o.items.forEach(it => { byProd[it.name] = (byProd[it.name] || 0) + it.price * it.qty; });
+      });
+      if (paymentChartInstance) paymentChartInstance.destroy();
+      paymentChartInstance = new Chart(document.getElementById('paymentChart'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(byPay), datasets: [{ data: Object.values(byPay), backgroundColor: ['#0A7E4B', '#0B57D0', '#F59E0B'], borderWidth: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } } }
+      });
+      const top = Object.entries(byProd).sort((a,b) => b[1]-a[1]).slice(0,5);
+      if (topProductsChartInstance) topProductsChartInstance.destroy();
+      topProductsChartInstance = new Chart(document.getElementById('topProductsChart'), {
+        type: 'bar',
+        data: { labels: top.length ? top.map(x => x[0].slice(0,16)) : ['Aucune vente'], datasets: [{ data: top.length ? top.map(x => x[1]) : [0], backgroundColor: '#0A7E4B', borderRadius: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      });
+    }
+
+    // ==================== POS ====================
+    function renderTodayWallet() {
+      const start = new Date(); start.setHours(0,0,0,0);
+      const todayOrders = state.orders.filter(o => new Date(o.date).getTime() >= start.getTime());
+      const sold = todayOrders.reduce((s, o) => s + o.total, 0);
+      const collected = todayOrders.filter(o => o.paymentMethod !== 'Crédit').reduce((s, o) => s + o.total, 0);
+      const credit = sold - collected;
+      document.getElementById('todayWalletCard').innerHTML = `
+        <div class="flex items-center gap-2"><span class="w-7 h-7 rounded-xl bg-[#E3F4EB] text-[#0A7E4B] flex items-center justify-center"><i data-lucide="wallet" class="w-4 h-4"></i></span><b>Portefeuille du jour</b></div>
+        <div class="flex flex-wrap gap-3 text-zinc-600">
+          <span>Vendu <b class="text-zinc-900">${formatDA(sold)}</b></span>
+          <span>Encaissé <b class="text-zinc-900">${formatDA(collected)}</b></span>
+          <span>Crédit <b class="text-red-600">${formatDA(credit)}</b></span>
+          <span>${todayOrders.length} tickets</span>
+        </div>
+      `;
+    }
+
+    function renderCategories() {
+      const cats = ['Tous', ...new Set(state.products.map(p => p.cat))];
+      const el = document.getElementById('categoryChips');
+      el.innerHTML = cats.map(c => `
+        <button data-cat="${c}" class="cat-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition ${state.category === c ? 'bg-[#0A7E4B] text-white' : 'bg-white border border-zinc-200 text-zinc-700'}">${c}</button>
+      `).join('');
+      el.querySelectorAll('.cat-chip').forEach(b => b.addEventListener('click', () => { state.category = b.dataset.cat; renderCategories(); renderProductGrid(); }));
+    }
+
+    function renderProductGrid() {
+      const q = state.search.trim().toLowerCase();
+      const filtered = state.products.filter(p => (state.category === 'Tous' || p.cat === state.category) && (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)));
+      const grid = document.getElementById('posProductGrid');
+      grid.innerHTML = filtered.map(p => {
+        const inCart = state.cart.find(i => i.id === p.id);
+        return `
+          <button data-add="${p.id}" class="text-left card-soft p-3 hover:border-[#0A7E4B]/50 active:scale-[0.98] transition flex flex-col justify-between min-h-[108px] relative">
+            ${inCart ? `<span class="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#0A7E4B] text-white text-[11px] font-bold flex items-center justify-center">${inCart.qty}</span>` : ''}
+            <div><span class="text-[10px] font-semibold text-zinc-400">${p.cat}</span><p class="text-xs font-bold text-zinc-900 mt-0.5 pr-6 leading-snug">${p.name}</p></div>
+            <div class="flex items-end justify-between mt-2.5 pt-2 border-t border-zinc-100">
+              <span class="text-sm font-extrabold text-zinc-900">${formatDA(p.price)}</span>
+              <span class="text-[10px] font-semibold ${p.stock <= 0 ? 'text-red-600' : p.stock < 10 ? 'text-amber-600' : 'text-zinc-400'}">${p.stock <= 0 ? 'Rupture' : 'Stock ' + p.stock}</span>
+            </div>
+          </button>
+        `;
+      }).join('') || `<div class="col-span-full card-soft p-6 text-center text-xs text-zinc-400">Aucun produit trouvé.</div>`;
+      grid.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => addToCart(b.dataset.add)));
+    }
+
+    function addToCart(id, qty = 1) {
+      const prod = state.products.find(p => p.id === id);
+      if (!prod) return;
+      const ex = state.cart.find(i => i.id === id);
+      if (ex) ex.qty += qty; else state.cart.push({ id: prod.id, name: prod.name, price: prod.price, qty });
+      beep(920, 0.04); renderCart(); renderProductGrid();
+    }
+
+    function getCartTotals() {
+      const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const val = Math.max(0, Number(state.discountValue) || 0);
+      const discount = state.discountMode === 'pct' ? subtotal * (Math.min(100, val) / 100) : Math.min(subtotal, val);
+      const after = subtotal - discount;
+      const taxRate = Number(state.settings.taxRate) || 0;
+      const tax = after * (taxRate / 100);
+      return { subtotal, discount, taxRate, tax, total: after + tax, qty: state.cart.reduce((s, i) => s + i.qty, 0) };
+    }
+
+    function renderCart() {
+      const t = getCartTotals();
+      document.getElementById('cartCountBadge').textContent = t.qty;
+      document.getElementById('heldCountBadge').textContent = state.heldCarts.length;
+      document.getElementById('discountModeToggle').textContent = state.discountMode === 'pct' ? '%' : 'DA';
+      document.getElementById('selectedCustomerLabel').textContent = state.customer.name;
+      document.getElementById('scanSummaryText').textContent = `Panier : ${t.qty} article(s) · ${formatDA(t.total)}`;
+
+      const box = document.getElementById('cartItems');
+      box.innerHTML = state.cart.length ? state.cart.map(i => `
+        <div class="flex items-center justify-between gap-2 bg-zinc-50 rounded-xl p-2 border border-zinc-100 text-xs">
+          <div class="min-w-0 flex-1"><p class="font-bold truncate">${i.name}</p><p class="text-[10px] text-zinc-500">${formatDA(i.price)}</p></div>
+          <div class="flex items-center gap-1">
+            <button data-dec="${i.id}" class="w-6 h-6 rounded-lg bg-white border border-zinc-200 font-bold">−</button>
+            <span class="w-5 text-center font-bold">${i.qty}</span>
+            <button data-inc="${i.id}" class="w-6 h-6 rounded-lg bg-white border border-zinc-200 font-bold">+</button>
+          </div>
+          <span class="font-extrabold min-w-[60px] text-right">${formatDA(i.price * i.qty)}</span>
+        </div>
+      `).join('') : `<div class="py-6 text-center text-xs text-zinc-400">Panier vide</div>`;
+      box.querySelectorAll('[data-dec]').forEach(b => b.addEventListener('click', () => {
+        const it = state.cart.find(x => x.id === b.dataset.dec);
+        if (it) { it.qty--; if (it.qty <= 0) state.cart = state.cart.filter(x => x.id !== it.id); }
+        renderCart(); renderProductGrid();
+      }));
+      box.querySelectorAll('[data-inc]').forEach(b => b.addEventListener('click', () => {
+        const it = state.cart.find(x => x.id === b.dataset.inc); if (it) it.qty++;
+        renderCart(); renderProductGrid();
+      }));
+
+      document.getElementById('subtotalText').textContent = formatDA(t.subtotal);
+      document.getElementById('discountText').textContent = '-' + formatDA(t.discount);
+      document.getElementById('taxLabelText').textContent = `TVA (${t.taxRate}%)`;
+      document.getElementById('taxText').textContent = formatDA(t.tax);
+      document.getElementById('totalText').textContent = formatDA(t.total);
+      document.getElementById('cashTenderRow').classList.toggle('hidden', state.paymentMethod !== 'Espèces');
+      const rec = Number(document.getElementById('cashReceivedInput').value) || 0;
+      document.getElementById('changeDueText').textContent = 'Rendu: ' + formatDA(Math.max(0, rec - t.total));
+      document.getElementById('checkoutBtn').disabled = !state.cart.length;
+    }
+
+    function uuid() {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16);
+      });
+    }
+
+    function checkout() {
+      if (!state.cart.length) return;
+      const t = getCartTotals();
+      const order = {
+        id: uuid(), num: 'OQ-' + String(state.orders.length + 1001), date: new Date().toISOString(),
+        customer: { ...state.customer }, items: state.cart.map(i => ({ ...i })),
+        subtotal: t.subtotal, discountLabel: state.discountMode === 'pct' ? `${state.discountValue}%` : formatDA(state.discountValue),
+        discount: t.discount, taxRate: t.taxRate, tax: t.tax, total: t.total,
+        paymentMethod: state.paymentMethod, printStatus: state.printer.connected ? 'sent' : 'preview'
+      };
+      order.items.forEach(it => { const p = state.products.find(x => x.id === it.id); if (p) p.stock = Math.max(0, p.stock - it.qty); });
+      state.orders.unshift(order);
+      state.lastOrderForPreview = order;
+      state.submittedJobs[`job:local:android-1:${order.id}`] = order.printStatus;
+      if (order.paymentMethod !== 'Crédit') {
+        state.cashbook.unshift({ id: 'CB-' + Date.now(), type: 'in', label: `Ticket ${order.num} (${order.customer.name})`, amount: order.total, date: order.date });
+      }
+      beep(1250, 0.08);
+      state.cart = []; state.discountValue = 0; document.getElementById('discountInput').value = 0;
+      document.getElementById('cashReceivedInput').value = ''; state.customer = { name: 'Client de passage', tel: [] };
+      saveState(); switchTab('printer');
+      if (hasAndroidLocalPrint() && state.lastEscposBytes) {
+        try { window.orderqoLocalPrint.printEscPosBase64(bytesToBase64(state.lastEscposBytes), state.settings.copies); } catch (e) {}
+      }
+      showToast(`Ticket ${order.num} enregistré !`);
+    }
+
+    // ==================== STOCK ====================
+    function renderStockList() {
+      const q = document.getElementById('stockSearch').value.trim().toLowerCase();
+      const filtered = state.products.filter(p => {
+        const matchQ = !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.cat.toLowerCase().includes(q);
+        const matchF = state.stockFilter === 'all' || (state.stockFilter === 'low' && p.stock > 0 && p.stock < 10) || (state.stockFilter === 'out' && p.stock <= 0);
+        return matchQ && matchF;
+      });
+      const box = document.getElementById('stockListContainer');
+      box.innerHTML = filtered.length ? filtered.map(p => `
+        <div class="card-soft px-4 py-3 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <p class="font-bold text-zinc-900 truncate">${p.name}</p>
+            <p class="text-[11px] text-zinc-400 font-mono-receipt">${p.sku} · ${p.cat}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="text-right">
+              <p class="font-extrabold text-zinc-900">${formatDA(p.price)}</p>
+              <p class="text-[10px] font-bold ${p.stock <= 0 ? 'text-red-600' : p.stock < 10 ? 'text-amber-600' : 'text-[#0A7E4B]'}">Stock: ${p.stock}</p>
+            </div>
+            <button data-edit-prod="${p.id}" class="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+            <button data-del-prod="${p.id}" class="p-2 rounded-full bg-red-50 text-red-600 hover:bg-red-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      `).join('') : `<div class="card-soft p-8 text-center text-xs text-zinc-400">Aucun produit dans cette vue.</div>`;
+      box.querySelectorAll('[data-edit-prod]').forEach(b => b.addEventListener('click', () => openProductModal(b.dataset.editProd)));
+      box.querySelectorAll('[data-del-prod]').forEach(b => b.addEventListener('click', () => {
+        state.products = state.products.filter(x => x.id !== b.dataset.delProd); saveState(); renderStockList(); showToast('Produit supprimé');
+      }));
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openProductModal(id) {
+      if (id) {
+        const p = state.products.find(x => x.id === id);
+        if (!p) return;
+        document.getElementById('productModalTitle').textContent = 'Modifier produit';
+        document.getElementById('prodId').value = p.id;
+        document.getElementById('prodName').value = p.name;
+        document.getElementById('prodSku').value = p.sku;
+        document.getElementById('prodCat').value = p.cat;
+        document.getElementById('prodPrice').value = p.price;
+        document.getElementById('prodStock').value = p.stock;
+      } else {
+        document.getElementById('productModalTitle').textContent = 'Nouveau produit';
+        document.getElementById('prodId').value = '';
+        document.getElementById('productForm').reset();
+      }
+      document.getElementById('productModal').classList.remove('hidden');
+    }
+
+    // ==================== QO BOOK ====================
+    function getCustomerDebt(name) {
+      return state.orders.filter(o => o.paymentMethod === 'Crédit' && o.customer.name === name).reduce((s, o) => s + o.total, 0);
+    }
+
+    function renderQoBook() {
+      const totalGet = state.customers.reduce((s, c) => s + getCustomerDebt(c.name), 0);
+      const totalGive = state.customers.reduce((s, c) => s + (c.give || 0), 0);
+      document.getElementById('qoGetTotal').textContent = formatDA(totalGet);
+      document.getElementById('qoGiveTotal').textContent = formatDA(totalGive);
+
+      const q = document.getElementById('qoCustSearch').value.trim().toLowerCase();
+      const list = state.customers.filter(c => c.name !== 'Client de passage' && (!q || c.name.toLowerCase().includes(q)));
+      const box = document.getElementById('qoCustomersList');
+      box.innerHTML = list.length ? list.map(c => {
+        const debt = getCustomerDebt(c.name);
+        return `
+          <div class="card-soft px-4 py-3 flex items-center justify-between gap-2 text-xs">
+            <div>
+              <p class="font-bold text-zinc-900">${c.name}</p>
+              <p class="text-[11px] text-zinc-400">${c.tel.join(' · ') || 'Sans numéro'}</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold ${debt > 0 ? 'text-red-600' : 'text-[#0A7E4B]'}">${formatDA(debt)}</span>
+              ${debt > 0 && c.tel[0] ? `<a target="_blank" href="https://wa.me/${c.tel[0].replace(/\D/g,'')}?text=${encodeURIComponent('Bonjour ' + c.name + ', rappel de solde dû : ' + formatDA(debt))}" class="px-2.5 py-1 rounded-full bg-[#E3F4EB] text-[#0A7E4B] font-bold text-[10px]">WhatsApp</a>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('') : `<div class="card-soft p-8 text-center text-xs text-zinc-400">Aucun client enregistré.</div>`;
+
+      const cbBox = document.getElementById('cashbookList');
+      cbBox.innerHTML = state.cashbook.length ? state.cashbook.map(e => `
+        <div class="card-soft px-4 py-3 flex items-center justify-between text-xs">
+          <div><p class="font-bold">${e.label}</p><p class="text-[10px] text-zinc-400">${new Date(e.date).toLocaleString('fr-FR')}</p></div>
+          <span class="font-extrabold ${e.type === 'in' ? 'text-[#0A7E4B]' : 'text-red-600'}">${e.type === 'in' ? '+' : '-'}${formatDA(e.amount)}</span>
+        </div>
+      `).join('') : `<div class="card-soft p-8 text-center text-xs text-zinc-400">Aucune écriture dans le livre de caisse.</div>`;
+    }
+
+    // ==================== CALCULATOR (Royal Caisse CALC) ====================
+    let calcPrev = '';
+    function evalCalcSafe(expr) {
+      try {
+        const clean = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/%/g, '/100');
+        const val = Function('"use strict";return (' + clean + ')')();
+        if (!Number.isFinite(val)) return 'Erreur';
+        return String(Math.round(val * 100) / 100);
+      } catch (e) {
+        return 'Erreur';
+      }
+    }
+
+    function mountCalc(hostId) {
+      const host = document.getElementById(hostId);
+      if (!host) return;
+      const rows = [
+        [{ k: 'C', cls: 'bg-white text-zinc-800 border border-zinc-200/80' },
+         { k: '⌫', cls: 'bg-white text-zinc-800 border border-zinc-200/80' },
+         { k: '%', cls: 'bg-white text-zinc-800 border border-zinc-200/80' },
+         { k: '÷', cls: 'bg-[#0B57D0] text-white' }],
+        [{ k: '7', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '8', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '9', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '×', cls: 'bg-[#0B57D0] text-white' }],
+        [{ k: '4', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '5', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '6', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '−', cls: 'bg-[#0B57D0] text-white' }],
+        [{ k: '1', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '2', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '3', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '+', cls: 'bg-[#0B57D0] text-white' }],
+        [{ k: '00', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '0', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '.', cls: 'bg-white text-zinc-900 border border-zinc-200/80' },
+         { k: '=', cls: 'bg-[#0A7E4B] text-white' }]
+      ];
+      const dlId = `${hostId}-prods`;
+      const options = state.products.map(p => `<option value="${p.name}" data-price="${p.price}"></option>`).join('');
+
+      host.innerHTML = `
+        <div class="space-y-2.5">
+          <!-- Dark screen -->
+          <div class="bg-[#232A29] text-white rounded-2xl px-4 py-3 text-right shadow-inner min-h-[88px] flex flex-col justify-between">
+            <div id="${hostId}-expr" class="font-mono-receipt text-xs text-zinc-400 truncate">${calcPrev || calcExpr}</div>
+            <div id="${hostId}-disp" class="font-mono-receipt text-3xl font-extrabold tracking-tight truncate">${calcExpr}</div>
+          </div>
+
+          <!-- Quick item add card -->
+          <div class="bg-[#F6F8F7] border border-zinc-200/80 rounded-2xl p-2.5 space-y-2">
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="${hostId}-itemName" list="${dlId}" type="text" placeholder="Nom de l'article (taper ou choisir)" class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-white border border-zinc-200 focus:outline-none focus:border-[#0A7E4B]" />
+              <datalist id="${dlId}">${options}</datalist>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="${hostId}-itemPrice" type="number" min="0" placeholder="Prix DA" class="flex-1 min-w-0 px-3 py-2 text-xs font-semibold rounded-xl bg-white border border-zinc-200 focus:outline-none focus:border-[#0A7E4B]" />
+              <div class="flex items-center bg-white border border-zinc-200 rounded-xl overflow-hidden shrink-0">
+                <button type="button" id="${hostId}-qDec" class="px-2.5 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-100">−</button>
+                <span id="${hostId}-qVal" class="w-6 text-center text-xs font-bold">1</span>
+                <button type="button" id="${hostId}-qInc" class="px-2.5 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-100">+</button>
+              </div>
+              <button type="button" id="${hostId}-addBtn" class="px-3.5 py-2 rounded-xl bg-[#0A7E4B] hover:bg-[#07633B] text-white text-xs font-bold shrink-0">Ajouter</button>
+            </div>
+          </div>
+
+          <!-- 5x4 Keypad -->
+          <div class="grid grid-cols-4 gap-2">
+            ${rows.flat().map(btn => `
+              <button type="button" data-ck="${btn.k}" class="py-3 rounded-2xl text-base font-bold shadow-sm active:scale-95 transition ${btn.cls}">${btn.k}</button>
+            `).join('')}
+          </div>
+
+          <!-- Bottom action bar -->
+          <div class="flex items-center gap-1.5 pt-1">
+            <button type="button" id="${hostId}-printBtn" class="flex-1 py-2.5 rounded-full bg-[#0A7E4B] hover:bg-[#07633B] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
+              <i data-lucide="printer" class="w-4 h-4"></i> Imprimer
+            </button>
+            <button type="button" id="${hostId}-eyeBtn" title="Aperçu 58mm" class="w-10 h-10 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center shrink-0"><i data-lucide="eye" class="w-4 h-4"></i></button>
+            <button type="button" id="${hostId}-ticketBtn" title="Aller au Ticket" class="w-10 h-10 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center shrink-0"><i data-lucide="receipt" class="w-4 h-4"></i></button>
+            <button type="button" id="${hostId}-bookBtn" title="Aller à Qo Book" class="w-10 h-10 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center shrink-0"><i data-lucide="book-open" class="w-4 h-4"></i></button>
+            <button type="button" id="${hostId}-copyBtn" title="Copier le résultat" class="w-10 h-10 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center shrink-0"><i data-lucide="copy" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+      `;
+
+      let qty = 1;
+      const dispEl = document.getElementById(`${hostId}-disp`);
+      const exprEl = document.getElementById(`${hostId}-expr`);
+      const nameEl = document.getElementById(`${hostId}-itemName`);
+      const priceEl = document.getElementById(`${hostId}-itemPrice`);
+      const qEl = document.getElementById(`${hostId}-qVal`);
+
+      nameEl.addEventListener('input', () => {
+        const match = state.products.find(p => p.name.toLowerCase() === nameEl.value.trim().toLowerCase());
+        if (match) priceEl.value = match.price;
+      });
+      document.getElementById(`${hostId}-qDec`).addEventListener('click', () => { qty = Math.max(1, qty - 1); qEl.textContent = qty; });
+      document.getElementById(`${hostId}-qInc`).addEventListener('click', () => { qty += 1; qEl.textContent = qty; });
+
+      document.getElementById(`${hostId}-addBtn`).addEventListener('click', () => {
+        const num = Number(priceEl.value) || Number(evalCalcSafe(calcExpr)) || 0;
+        if (num <= 0) return showToast('Entrez un prix ou calculez un montant');
+        const label = nameEl.value.trim() || `Article divers (${formatDA(num)})`;
+        const match = state.products.find(p => p.name.toLowerCase() === label.toLowerCase());
+        if (match) addToCart(match.id, qty);
+        else {
+          state.cart.push({ id: 'calc-' + Date.now(), name: label, price: num, qty });
+          beep(920, 0.04); renderCart();
+        }
+        nameEl.value = ''; priceEl.value = ''; qty = 1; qEl.textContent = '1';
+        showToast(`Ajouté : ${label}`);
+      });
+
+      host.querySelectorAll('[data-ck]').forEach(btn => btn.addEventListener('click', () => {
+        const k = btn.dataset.ck;
+        beep(k === '=' ? 1100 : 760, 0.025);
+        if (k === 'C') { calcExpr = '0'; calcPrev = ''; }
+        else if (k === '⌫') { calcExpr = calcExpr.length > 1 ? calcExpr.slice(0, -1) : '0'; }
+        else if (k === '=') {
+          calcPrev = calcExpr;
+          calcExpr = evalCalcSafe(calcExpr);
+          if (calcExpr !== 'Erreur' && !priceEl.value) priceEl.value = calcExpr;
+        } else {
+          if (calcExpr === '0' || calcExpr === 'Erreur') calcExpr = (k === '.') ? '0.' : k;
+          else calcExpr += k;
+        }
+        exprEl.textContent = calcPrev || calcExpr;
+        dispEl.textContent = calcExpr;
+      }));
+
+      const makeCalcSlip = () => {
+        if (state.cart.length) {
+          document.getElementById('calcModal').classList.add('hidden');
+          checkout();
+        } else {
+          const val = Number(evalCalcSafe(calcExpr)) || 0;
+          if (val <= 0) return showToast('Montant nul');
+          state.lastOrderForPreview = {
+            id: uuid(), num: 'CALC-' + Date.now().toString().slice(-4), date: new Date().toISOString(),
+            customer: { name: 'Client de passage' },
+            items: [{ name: nameEl.value.trim() || 'Calcul rapide', price: val, qty: 1 }],
+            subtotal: val, discount: 0, tax: 0, total: val, paymentMethod: 'Espèces'
+          };
+          document.getElementById('calcModal').classList.add('hidden');
+          switchTab('printer');
+          showToast('Ticket calcul rapide prêt (58mm)');
+        }
+      };
+
+      document.getElementById(`${hostId}-printBtn`).addEventListener('click', makeCalcSlip);
+      document.getElementById(`${hostId}-eyeBtn`).addEventListener('click', () => {
+        document.getElementById('calcModal').classList.add('hidden');
+        switchTab('printer');
+      });
+      document.getElementById(`${hostId}-ticketBtn`).addEventListener('click', () => {
+        document.getElementById('calcModal').classList.add('hidden');
+        switchTab('pos');
+      });
+      document.getElementById(`${hostId}-bookBtn`).addEventListener('click', () => {
+        document.getElementById('calcModal').classList.add('hidden');
+        switchTab('qobook');
+      });
+      document.getElementById(`${hostId}-copyBtn`).addEventListener('click', () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(calcExpr).then(() => showToast('Résultat copié : ' + calcExpr));
+        else showToast('Copié : ' + calcExpr);
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ==================== VOICE BILL ====================
+    function parseVoiceCommand(text) {
+      const lower = text.toLowerCase();
+      const parts = lower.split(/\bet\b|,|;/);
+      let added = 0;
+      parts.forEach(part => {
+        const m = part.match(/(\d+)/);
+        const qty = m ? parseInt(m[1], 10) : 1;
+        const remove = /retir|enlev|supprim/.test(part);
+        const prod = state.products.find(p => {
+          const words = p.name.toLowerCase().split(/\s+/);
+          return words.some(w => w.length >= 4 && part.includes(w.slice(0, 4)));
+        });
+        if (prod) {
+          const ex = voiceTempItems.find(i => i.id === prod.id);
+          if (remove) {
+            if (ex) { ex.qty -= qty; if (ex.qty <= 0) voiceTempItems = voiceTempItems.filter(x => x.id !== prod.id); }
+          } else {
+            if (ex) ex.qty += qty; else voiceTempItems.push({ id: prod.id, name: prod.name, price: prod.price, qty });
+            added++;
+          }
+        }
+      });
+      renderVoicePreview();
+      return added;
+    }
+
+    function renderVoicePreview() {
+      const cnt = voiceTempItems.reduce((s, i) => s + i.qty, 0);
+      const tot = voiceTempItems.reduce((s, i) => s + i.price * i.qty, 0);
+      document.getElementById('voicePreviewCount').textContent = `Aperçu · ${cnt} article(s)`;
+      document.getElementById('voicePreviewTotal').textContent = formatDA(tot);
+      document.getElementById('voicePreviewList').innerHTML = voiceTempItems.length
+        ? voiceTempItems.map(i => `<div class="flex justify-between"><span>${i.qty} × ${i.name}</span><b>${formatDA(i.price * i.qty)}</b></div>`).join('')
+        : 'Aucun article.';
+    }
+
+    // ==================== QR PAYMENT ====================
+    function drawQrCanvas(text) {
+      const c = document.getElementById('qrCanvas');
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFF'; ctx.fillRect(0, 0, 200, 200);
+      ctx.fillStyle = '#111';
+      let seed = 0; for (let i = 0; i < text.length; i++) seed = (seed * 31 + text.charCodeAt(i)) >>> 0;
+      const n = 21, s = 8, off = 16;
+      const drawFinder = (r, col) => {
+        ctx.fillRect(off + col*s, off + r*s, 7*s, 7*s);
+        ctx.fillStyle = '#FFF'; ctx.fillRect(off + (col+1)*s, off + (r+1)*s, 5*s, 5*s);
+        ctx.fillStyle = '#111'; ctx.fillRect(off + (col+2)*s, off + (r+2)*s, 3*s, 3*s);
+      };
+      drawFinder(0, 0); drawFinder(0, 14); drawFinder(14, 0);
+      for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) {
+        if ((r < 8 && col < 8) || (r < 8 && col > 12) || (r > 12 && col < 8)) continue;
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        if ((seed & 1) === 1) ctx.fillRect(off + col*s, off + r*s, s, s);
+      }
+    }
+
+    // ==================== ESC/POS 58MM ====================
+    function rasterizeCanvasToEscPos(canvas, cut) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height, bpr = (w + 7) >> 3;
+      const img = ctx.getImageData(0, 0, w, h), d = img.data;
+      const thr = Number(state.luminanceThreshold) || 185000;
+      const buf = new Uint8Array(bpr * h);
+      let last = -1;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const lum = d[i]*299 + d[i+1]*587 + d[i+2]*114;
+          if (d[i+3] > 40 && lum < thr) {
+            buf[y*bpr + (x>>3)] |= (128 >> (x & 7)); last = y;
+            d[i] = d[i+1] = d[i+2] = 0; d[i+3] = 255;
+          } else { d[i] = d[i+1] = d[i+2] = 255; d[i+3] = 255; }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const trim = last < 0 ? 1 : Math.min(h, last + 17);
+      const out = [27, 64, 27, 97, 0];
+      for (let y = 0; y < trim; y += 128) {
+        const band = Math.min(128, trim - y);
+        out.push(29, 118, 48, 0, bpr & 255, bpr >> 8, band & 255, band >> 8);
+        for (let j = y*bpr; j < (y+band)*bpr; j++) out.push(buf[j]);
+      }
+      out.push(27, 100, 3); if (cut) out.push(29, 86, 66, 0);
+      const bytes = new Uint8Array(out);
+      state.lastEscposBytes = bytes;
+      document.getElementById('rasterHeightText').textContent = `${trim} px`;
+      document.getElementById('rasterBytesText').textContent = `${bytes.length.toLocaleString('fr-FR')} o`;
+      document.getElementById('escposHexPreview').textContent = Array.from(bytes.slice(0,220)).map(b => b.toString(16).padStart(2,'0').toUpperCase()).join(' ') + (bytes.length > 220 ? ' ...' : '');
+      return bytes;
+    }
+
+    function drawReceiptAndRasterize(order) {
+      const c = document.getElementById('receiptCanvas');
+      c.width = 384; c.height = Math.max(360, 310 + order.items.length * 40 + (state.settings.showBarcode ? 60 : 0));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFF'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#000'; ctx.textAlign = 'center';
+      let y = 34;
+      ctx.font = 'bold 25px Inter, sans-serif'; ctx.fillText(state.settings.storeName.toUpperCase(), 192, y); y += 22;
+      ctx.font = '600 13px Inter, sans-serif'; ctx.fillText(state.settings.storeAddr, 192, y); y += 18;
+      ctx.fillText('Tél: ' + state.settings.storePhone, 192, y); y += 20;
+      const dash = () => { ctx.textAlign = 'left'; ctx.font = '600 14px JetBrains Mono, monospace'; ctx.fillText('--------------------------------', 14, y); y += 18; };
+      dash();
+      ctx.font = 'bold 14px JetBrains Mono, monospace'; ctx.fillText(`TICKET: ${order.num}`, 14, y); y += 18;
+      ctx.font = '600 12px JetBrains Mono, monospace'; ctx.fillText(new Date(order.date).toLocaleString('fr-FR'), 14, y); y += 18;
+      ctx.fillText(`CLIENT: ${order.customer.name}`, 14, y); y += 18;
+      dash();
+      order.items.forEach(it => {
+        ctx.textAlign = 'left'; ctx.font = 'bold 13px Inter, sans-serif'; ctx.fillText(it.name.slice(0,26), 14, y); y += 16;
+        ctx.font = '600 12px JetBrains Mono, monospace'; ctx.fillText(`${it.qty} x ${formatDA(it.price)}`, 14, y);
+        ctx.textAlign = 'right'; ctx.fillText(formatDA(it.qty * it.price), 370, y); y += 20;
+      });
+      dash();
+      ctx.textAlign = 'left'; ctx.font = 'bold 18px JetBrains Mono, monospace'; ctx.fillText('TOTAL', 14, y + 6);
+      ctx.textAlign = 'right'; ctx.fillText(formatDA(order.total), 370, y + 6); y += 28;
+      ctx.textAlign = 'center'; ctx.font = 'bold 13px Inter, sans-serif'; ctx.fillText(state.settings.receiptFooter, 192, y + 4); y += 22;
+      if (state.settings.showBarcode) {
+        ctx.fillStyle = '#000';
+        for (let i = 0; i < 38; i++) if (i % 2 === 0) ctx.fillRect(86 + i*6, y, (i % 3 === 0 ? 3 : 2), 34);
+        ctx.font = 'bold 11px JetBrains Mono, monospace'; ctx.fillText(order.num, 192, y + 48);
+      }
+      rasterizeCanvasToEscPos(c, state.settings.autoCut);
+    }
+
+    function drawSampleReceipt() {
+      drawReceiptAndRasterize({
+        id: 'sample', num: 'OQ-TEST', date: new Date().toISOString(), customer: { name: 'Client de passage' },
+        items: [{ name: 'Amandes grillées 1 kg', price: 1850, qty: 1 }, { name: 'Noix de cajou 1 kg', price: 2400, qty: 1 }],
+        subtotal: 4250, discount: 0, tax: 0, total: 4250, paymentMethod: 'Espèces'
+      });
+    }
+
+    function runTestPrint() {
+      const bytes = new TextEncoder().encode('\x1b@Royal Caisse\nPRINTER TEST - NOT A BILL\n58mm / 384 dots\n12345678901234567890123456789012\n\n\n');
+      state.lastEscposBytes = bytes;
+      document.getElementById('rasterHeightText').textContent = '150 px';
+      document.getElementById('rasterBytesText').textContent = `${bytes.length} o`;
+      document.getElementById('escposHexPreview').textContent = Array.from(bytes).map(b => b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+      if (hasAndroidLocalPrint()) { try { window.orderqoLocalPrint.testPrint(); } catch (e) {} }
+      logBridge('orderqoPrinter', { action: 'testPrint', bytes: bytes.length });
+      updateNativeStatus('Test bytes sent');
+      switchTab('printer');
+      showToast('Test ESC/POS généré');
+    }
+
+    function renderPrinterPanel() {
+      const p = state.printer;
+      document.getElementById('printerInfoName').textContent = p.name || 'Aucune';
+      document.getElementById('printerInfoAddr').textContent = p.address || '—';
+      document.getElementById('printerInfoKind').textContent = p.kind === 'bluetooth' ? 'Bluetooth RFCOMM' : p.kind === 'usb' ? 'USB OTG' : 'Non défini';
+      const b = document.getElementById('printerBadge');
+      b.textContent = p.connected ? 'Connectée' : 'Déconnectée';
+      b.className = p.connected ? 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#E3F4EB] text-[#0A7E4B]' : 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-600';
+      document.getElementById('thresholdSlider').value = state.luminanceThreshold;
+      document.getElementById('thresholdValueText').textContent = Number(state.luminanceThreshold).toLocaleString('fr-FR');
+    }
+
+    function renderBridgeLog() {
+      const el = document.getElementById('bridgeLog');
+      if (!el) return;
+      el.innerHTML = bridgeLogs.length ? bridgeLogs.map(l => `<div><span class="text-zinc-500">[${l.time}]</span> <span class="text-emerald-400">${l.channel}</span> ${JSON.stringify(l.payload)}</div>`).join('') : '<div class="text-zinc-500">En attente...</div>';
+    }
+
+    function renderSettings() {
+      document.getElementById('setStoreName').value = state.settings.storeName;
+      document.getElementById('setStoreAddr').value = state.settings.storeAddr;
+      document.getElementById('setStorePhone').value = state.settings.storePhone;
+      document.getElementById('setReceiptFooter').value = state.settings.receiptFooter;
+      document.getElementById('setTaxRate').value = state.settings.taxRate;
+      document.getElementById('setCopies').value = state.settings.copies;
+      document.getElementById('setAutoCut').checked = !!state.settings.autoCut;
+      document.getElementById('setShowBarcode').checked = state.settings.showBarcode !== false;
+    }
+
+    function init() {
+      document.querySelectorAll('.bottom-nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      document.querySelectorAll('[data-menu-tab]').forEach(b => b.addEventListener('click', () => {
+        document.getElementById('menuModal').classList.add('hidden'); switchTab(b.dataset.menuTab);
+      }));
+      document.getElementById('menuDrawerBtn').addEventListener('click', () => document.getElementById('menuModal').classList.remove('hidden'));
+      document.getElementById('dashNewTicketBtn').addEventListener('click', () => switchTab('pos'));
+      document.getElementById('dashStockBtn').addEventListener('click', () => switchTab('stock'));
+      document.getElementById('dashInvoicesBtn').addEventListener('click', () => { state.dashSeg = 'receipts'; renderDashboard(); });
+
+      document.querySelectorAll('.range-btn').forEach(b => b.addEventListener('click', () => {
+        state.dateRange = b.dataset.range;
+        document.querySelectorAll('.range-btn').forEach(x => {
+          const act = x.dataset.range === state.dateRange;
+          x.classList.toggle('bg-[#0A7E4B]', act); x.classList.toggle('text-white', act);
+        });
+        renderDashboard();
+      }));
+
+      document.getElementById('segReceipts').addEventListener('click', () => {
+        state.dashSeg = 'receipts';
+        document.getElementById('segReceipts').className = 'py-2 rounded-full text-xs font-bold bg-[#0A7E4B] text-white transition';
+        document.getElementById('segProductSales').className = 'py-2 rounded-full text-xs font-bold text-zinc-600 transition';
+        renderDashboard();
+      });
+      document.getElementById('segProductSales').addEventListener('click', () => {
+        state.dashSeg = 'products';
+        document.getElementById('segProductSales').className = 'py-2 rounded-full text-xs font-bold bg-[#0A7E4B] text-white transition';
+        document.getElementById('segReceipts').className = 'py-2 rounded-full text-xs font-bold text-zinc-600 transition';
+        renderDashboard();
+      });
+      document.getElementById('ordersSearch').addEventListener('input', renderDashboard);
+
+      // POS events
+      document.getElementById('posSearch').addEventListener('input', e => { state.search = e.target.value; renderProductGrid(); });
+      document.getElementById('posSearch').addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          const q = state.search.trim().toLowerCase();
+          const first = state.products.find(p => !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
+          if (first) { addToCart(first.id); state.search = ''; e.target.value = ''; renderProductGrid(); }
+        }
+      });
+      document.getElementById('clearCartBtn').addEventListener('click', () => { state.cart = []; renderCart(); renderProductGrid(); });
+      document.getElementById('holdCartBtn').addEventListener('click', () => {
+        if (!state.cart.length) return showToast('Panier vide');
+        state.heldCarts.unshift({ id: 'HOLD-' + Date.now().toString().slice(-4), customer: { ...state.customer }, items: [...state.cart], total: getCartTotals().total });
+        state.cart = []; saveState(); renderCart(); renderProductGrid(); showToast('Ticket mis en attente');
+      });
+      document.getElementById('heldOrdersBtn').addEventListener('click', () => {
+        const list = document.getElementById('heldOrdersList');
+        list.innerHTML = state.heldCarts.length ? state.heldCarts.map((h, i) => `
+          <div class="p-3 rounded-xl border border-zinc-200 flex items-center justify-between text-xs">
+            <div><b>${h.id}</b> · ${formatDA(h.total)}</div>
+            <button data-res="${i}" class="px-3 py-1.5 rounded-full bg-[#0A7E4B] text-white font-bold">Reprendre</button>
+          </div>
+        `).join('') : '<div class="py-6 text-center text-xs text-zinc-400">Aucun ticket en attente.</div>';
+        list.querySelectorAll('[data-res]').forEach(b => b.addEventListener('click', () => {
+          const h = state.heldCarts.splice(Number(b.dataset.res), 1)[0];
+          state.cart = h.items; state.customer = h.customer;
+          document.getElementById('heldModal').classList.add('hidden'); saveState(); switchTab('pos');
+        }));
+        document.getElementById('heldModal').classList.remove('hidden');
+      });
+      document.getElementById('discountModeToggle').addEventListener('click', () => { state.discountMode = state.discountMode === 'pct' ? 'da' : 'pct'; renderCart(); });
+      document.getElementById('discountInput').addEventListener('input', e => { state.discountValue = e.target.value; renderCart(); });
+      document.getElementById('paymentMethodSelect').addEventListener('change', e => { state.paymentMethod = e.target.value; renderCart(); });
+      document.getElementById('cashReceivedInput').addEventListener('input', renderCart);
+      document.querySelectorAll('.quick-cash').forEach(b => b.addEventListener('click', () => {
+        const inp = document.getElementById('cashReceivedInput');
+        inp.value = b.dataset.cash === 'exact' ? Math.ceil(getCartTotals().total) : (Number(inp.value) || 0) + Number(b.dataset.cash);
+        renderCart();
+      }));
+      document.getElementById('checkoutBtn').addEventListener('click', checkout);
+
+      // Camera & Mic state
+      let cameraStream = null;
+      let scanLoopTimer = null;
+      let torchOn = false;
+      let activeRec = null;
+
+      function stopCamera() {
+        if (scanLoopTimer) { clearInterval(scanLoopTimer); scanLoopTimer = null; }
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+          cameraStream = null;
+        }
+        const vid = document.getElementById('scannerVideo');
+        if (vid) { vid.srcObject = null; vid.classList.add('hidden'); }
+        torchOn = false;
+      }
+
+      async function startCamera() {
+        stopCamera();
+        const notice = document.getElementById('cameraNotice');
+        const badge = document.getElementById('scannerStatusBadge');
+        const retryBtn = document.getElementById('retryCamBtn');
+        const vid = document.getElementById('scannerVideo');
+        notice.classList.add('hidden');
+        retryBtn.classList.add('hidden');
+        badge.textContent = 'Activation caméra...';
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          badge.textContent = 'Caméra indisponible';
+          notice.textContent = 'La caméra est bloquée dans cet aperçu navigateur ou sur ce HTTP. Elle fonctionne nativement dans l’APK Android mis à jour, ou utilisez la saisie/douchette USB ci-dessous.';
+          notice.classList.remove('hidden');
+          return;
+        }
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+          vid.srcObject = cameraStream;
+          vid.classList.remove('hidden');
+          await vid.play();
+          badge.textContent = 'Prêt à scanner';
+
+          if ('BarcodeDetector' in window) {
+            const detector = new BarcodeDetector({ formats: ['ean_13','ean_8','code_128','code_39','qr_code','upc_a','upc_e'] });
+            let lastCode = '';
+            let lastAt = 0;
+            scanLoopTimer = setInterval(async () => {
+              if (!cameraStream || vid.readyState < 2) return;
+              try {
+                const codes = await detector.detect(vid);
+                if (codes && codes.length) {
+                  const val = (codes[0].rawValue || '').trim();
+                  if (val && (val !== lastCode || Date.now() - lastAt > 1800)) {
+                    lastCode = val; lastAt = Date.now();
+                    document.getElementById('barcodeInput').value = val;
+                    const p = state.products.find(x => x.sku.toLowerCase() === val.toLowerCase() || x.name.toLowerCase().includes(val.toLowerCase()));
+                    if (p) { addToCart(p.id); showToast('Scanné : ' + p.name); }
+                    else showToast('Code lu : ' + val);
+                  }
+                }
+              } catch (e) {}
+            }, 350);
+          }
+        } catch (err) {
+          badge.textContent = 'Caméra bloquée';
+          retryBtn.classList.remove('hidden');
+          const msg = err && err.name === 'NotAllowedError'
+            ? 'Permission caméra refusée. Autorisez la caméra dans les paramètres du navigateur/téléphone.'
+            : 'Caméra inaccessible dans cet aperçu. Fonctionne dans l’APK Android mis à jour ou via la saisie manuelle ci-dessous.';
+          notice.textContent = msg;
+          notice.classList.remove('hidden');
+        }
+      }
+
+      document.getElementById('toggleFlashBtn').addEventListener('click', async () => {
+        if (!cameraStream) return showToast('Caméra inactive');
+        const track = cameraStream.getVideoTracks()[0];
+        if (!track || !track.getCapabilities) return showToast('Flash non supporté');
+        try {
+          const caps = track.getCapabilities();
+          if (!caps.torch) return showToast('Flash non disponible sur cet appareil');
+          torchOn = !torchOn;
+          await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+          showToast(torchOn ? 'Flash activé' : 'Flash éteint');
+        } catch (e) { showToast('Impossible d’activer le flash'); }
+      });
+      document.getElementById('retryCamBtn').addEventListener('click', startCamera);
+
+      // Voice Bill
+      document.getElementById('openVoiceBillBtn').addEventListener('click', () => {
+        voiceTempItems = [];
+        document.getElementById('voiceNotice').classList.add('hidden');
+        renderVoicePreview();
+        document.getElementById('voiceModal').classList.remove('hidden');
+      });
+      document.getElementById('voiceSendBtn').addEventListener('click', () => {
+        const inp = document.getElementById('voiceTextInput'); if (!inp.value.trim()) return;
+        parseVoiceCommand(inp.value.trim()); inp.value = '';
+      });
+      document.getElementById('voiceStartBtn').addEventListener('click', async () => {
+        const notice = document.getElementById('voiceNotice');
+        const btnLabel = document.getElementById('voiceBtnLabel');
+        notice.classList.add('hidden');
+
+        if (activeRec) {
+          try { activeRec.stop(); } catch (e) {}
+          activeRec = null;
+          btnLabel.textContent = 'Parler';
+          return;
+        }
+
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          notice.textContent = 'La dictée vocale n’est pas supportée dans cet aperçu navigateur. Utilisez l’APK Android mis à jour ou tapez votre commande ci-dessous.';
+          notice.classList.remove('hidden');
+          return;
+        }
+
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          try {
+            const ms = await navigator.mediaDevices.getUserMedia({ audio: true });
+            ms.getTracks().forEach(t => t.stop());
+          } catch (e) {
+            notice.textContent = 'Permission microphone refusée ou bloquée dans cet aperçu. Autorisez le micro dans les paramètres de l’application.';
+            notice.classList.remove('hidden');
+            return;
+          }
+        }
+
+        try {
+          const rec = new SR();
+          activeRec = rec;
+          rec.lang = document.getElementById('voiceLang').value;
+          rec.interimResults = true;
+          btnLabel.textContent = 'Arrêter';
+          rec.onresult = e => {
+            const txt = Array.from(e.results).map(r => r[0].transcript).join(' ');
+            document.getElementById('voiceTextInput').value = txt;
+            if (e.results[e.results.length - 1].isFinal) parseVoiceCommand(txt);
+          };
+          rec.onerror = err => {
+            notice.textContent = 'Micro indisponible (' + (err.error || 'erreur') + '). Vérifiez la permission microphone ou utilisez la saisie texte.';
+            notice.classList.remove('hidden');
+          };
+          rec.onend = () => {
+            activeRec = null;
+            btnLabel.textContent = 'Parler';
+          };
+          rec.start();
+        } catch (err) {
+          activeRec = null;
+          btnLabel.textContent = 'Parler';
+          notice.textContent = 'Impossible de démarrer le micro. Tapez la commande ci-dessous.';
+          notice.classList.remove('hidden');
+        }
+      });
+      document.getElementById('voiceApplyBtn').addEventListener('click', () => {
+        if (activeRec) { try { activeRec.stop(); } catch (e) {} activeRec = null; }
+        voiceTempItems.forEach(v => addToCart(v.id, v.qty));
+        document.getElementById('voiceModal').classList.add('hidden');
+        showToast('Articles vocaux ajoutés');
+      });
+
+      // Scanner
+      const openScan = () => {
+        document.getElementById('scannedQuickChips').innerHTML = state.products.slice(0,5).map(p => `<button data-qsku="${p.sku}" class="px-2.5 py-1 rounded-full bg-zinc-100 text-[10px] font-mono-receipt font-bold">${p.sku}</button>`).join('');
+        document.querySelectorAll('[data-qsku]').forEach(b => b.addEventListener('click', () => {
+          const p = state.products.find(x => x.sku === b.dataset.qsku);
+          if (p) { addToCart(p.id); showToast('Scanné : ' + p.name); }
+        }));
+        document.getElementById('scannerModal').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+        startCamera();
+      };
+      document.getElementById('openScannerBtn').addEventListener('click', openScan);
+      document.getElementById('stockScanBtn').addEventListener('click', openScan);
+      document.getElementById('barcodeUseBtn').addEventListener('click', () => {
+        const code = document.getElementById('barcodeInput').value.trim().toLowerCase();
+        const p = state.products.find(x => x.sku.toLowerCase() === code || x.name.toLowerCase().includes(code));
+        if (p) { addToCart(p.id); document.getElementById('barcodeInput').value = ''; showToast(`Ajouté : ${p.name}`); }
+        else showToast('Code introuvable');
+      });
+
+      // QR Payment
+      document.getElementById('openQrBtn').addEventListener('click', () => {
+        const tot = getCartTotals().total;
+        document.getElementById('qrAmountText').textContent = formatDA(tot);
+        drawQrCanvas(`ROYALCAISSE|${state.settings.storeName}|${Math.round(tot)}`);
+        document.getElementById('qrModal').classList.remove('hidden');
+      });
+
+      // Calculator FAB
+      document.getElementById('fabCalcBtn').addEventListener('click', () => { mountCalc('modalCalcHost'); document.getElementById('calcModal').classList.remove('hidden'); });
+      document.getElementById('calcExpandBtn').addEventListener('click', () => {
+        const sh = document.getElementById('calcSheet');
+        sh.classList.toggle('sm:max-w-sm');
+        sh.classList.toggle('sm:max-w-2xl');
+      });
+
+      // Stock
+      document.getElementById('stockSearch').addEventListener('input', renderStockList);
+      document.querySelectorAll('.sf-btn').forEach(b => b.addEventListener('click', () => {
+        state.stockFilter = b.dataset.sf;
+        document.querySelectorAll('.sf-btn').forEach(x => {
+          const act = x.dataset.sf === state.stockFilter;
+          x.className = act ? 'sf-btn px-4 py-1.5 rounded-full text-xs font-bold bg-[#18181B] text-white' : 'sf-btn px-4 py-1.5 rounded-full text-xs font-bold bg-white border border-zinc-200 text-zinc-700';
+        });
+        renderStockList();
+      }));
+      document.getElementById('addProductBtn').addEventListener('click', () => openProductModal(null));
+      document.getElementById('productForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const id = document.getElementById('prodId').value || 'p' + Date.now();
+        const item = { id, name: document.getElementById('prodName').value.trim(), sku: document.getElementById('prodSku').value.trim(), cat: document.getElementById('prodCat').value, price: Number(document.getElementById('prodPrice').value)||0, stock: Number(document.getElementById('prodStock').value)||0 };
+        const idx = state.products.findIndex(x => x.id === id);
+        if (idx >= 0) state.products[idx] = item; else state.products.unshift(item);
+        document.getElementById('productModal').classList.add('hidden'); saveState(); renderStockList(); showToast('Produit enregistré');
+      });
+      function parseCsvLine(line, delim) {
+        const out = [];
+        let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+            else inQ = !inQ;
+          } else if (ch === delim && !inQ) {
+            out.push(cur.trim()); cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        out.push(cur.trim());
+        return out;
+      }
+
+      function parseNumFR(val) {
+        if (val == null) return 0;
+        const cleaned = String(val).replace(/[^0-9,.-]/g, '').replace(/\s+/g, '');
+        if (!cleaned) return 0;
+        const normalized = cleaned.includes(',') && cleaned.includes('.')
+          ? (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned.replace(/,/g, ''))
+          : cleaned.replace(',', '.');
+        const n = parseFloat(normalized);
+        return Number.isFinite(n) ? n : 0;
+      }
+
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const bom = '\uFEFF';
+        const csv = bom + ['id;name;sku;category;price;stock', ...state.products.map(p => `${p.id};"${String(p.name).replace(/"/g,'""')}";${p.sku};"${String(p.cat).replace(/"/g,'""')}";${p.price};${p.stock}`)].join('\n');
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        const a = document.createElement('a'); a.href = url; a.download = 'royal-caisse-stock.csv'; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Export CSV (compatible Excel) prêt');
+      });
+
+      document.getElementById('importCsvInput').addEventListener('change', e => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = ev => {
+          try {
+            const raw = String(ev.target.result || '').replace(/^\uFEFF/, '');
+            const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (!lines.length) { showToast('Fichier CSV vide'); return; }
+
+            // Auto-detect delimiter (; , or tab)
+            const first = lines[0];
+            const semi = (first.match(/;/g) || []).length;
+            const comma = (first.match(/,/g) || []).length;
+            const tab = (first.match(/\t/g) || []).length;
+            const delim = tab > semi && tab > comma ? '\t' : (semi >= comma && semi > 0 ? ';' : ',');
+
+            const hCols = parseCsvLine(first, delim).map(h => h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+            const findIdx = (patterns) => hCols.findIndex(h => patterns.some(p => h === p || h.includes(p)));
+            const hasHeader = hCols.some(h => ['nom','name','produit','article','designation','prix','price','sku','code','stock','qte','qty'].some(k => h.includes(k)));
+
+            let idxId = -1, idxName = -1, idxSku = -1, idxCat = -1, idxPrice = -1, idxStock = -1;
+            let startRow = 0;
+            if (hasHeader) {
+              startRow = 1;
+              idxId = findIdx(['id']);
+              idxName = findIdx(['name','nom','produit','article','designation','libelle']);
+              idxSku = findIdx(['sku','code','barcode','ean','ref']);
+              idxCat = findIdx(['category','categorie','cat','famille']);
+              idxPrice = findIdx(['price','prix','tarif','pv','montant']);
+              idxStock = findIdx(['stock','qte','qty','quantite']);
+            } else {
+              // Positional fallback based on column count
+              const n = hCols.length;
+              if (n >= 6) { idxId = 0; idxName = 1; idxSku = 2; idxCat = 3; idxPrice = 4; idxStock = 5; }
+              else if (n === 5) { idxName = 0; idxSku = 1; idxCat = 2; idxPrice = 3; idxStock = 4; }
+              else if (n === 4) { idxName = 0; idxCat = 1; idxPrice = 2; idxStock = 3; }
+              else if (n === 3) { idxName = 0; idxPrice = 1; idxStock = 2; }
+              else if (n === 2) { idxName = 0; idxPrice = 1; }
+            }
+
+            let added = 0, updated = 0;
+            for (let i = startRow; i < lines.length; i++) {
+              const c = parseCsvLine(lines[i], delim);
+              const name = (idxName >= 0 ? c[idxName] : c[0] || '').trim();
+              if (!name) continue;
+              const id = (idxId >= 0 && c[idxId]) ? c[idxId] : '';
+              const sku = (idxSku >= 0 && c[idxSku]) ? c[idxSku] : ('SKU-' + (state.products.length + added + 101));
+              const cat = (idxCat >= 0 && c[idxCat]) ? c[idxCat] : 'Divers';
+              const price = idxPrice >= 0 ? parseNumFR(c[idxPrice]) : 0;
+              const stock = idxStock >= 0 ? Math.max(0, Math.round(parseNumFR(c[idxStock]))) : 0;
+
+              const existingIdx = state.products.findIndex(p => (id && p.id === id) || (sku && p.sku && p.sku.toLowerCase() === sku.toLowerCase()));
+              if (existingIdx >= 0) {
+                state.products[existingIdx] = { ...state.products[existingIdx], name, cat, price, stock };
+                updated++;
+              } else {
+                state.products.unshift({ id: id || ('p' + Date.now() + '-' + i), name, sku, cat, price, stock });
+                added++;
+              }
+            }
+            if (added === 0 && updated === 0) {
+              showToast('Aucune ligne produit reconnue dans ce CSV');
+            } else {
+              saveState();
+              renderStockList();
+              renderCategories();
+              renderProductGrid();
+              showToast(`CSV chargé : ${added} ajouté(s), ${updated} mis à jour`);
+            }
+          } catch (err) {
+            showToast('Erreur lecture CSV : ' + err.message);
+          } finally {
+            e.target.value = '';
+          }
+        };
+        r.onerror = () => { showToast('Impossible de lire le fichier CSV'); e.target.value = ''; };
+        r.readAsText(f, 'UTF-8');
+      });
+
+      // Qo Book
+      document.querySelectorAll('.qo-sub-btn').forEach(b => b.addEventListener('click', () => {
+        document.querySelectorAll('.qo-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('qo-' + b.dataset.qotab).classList.remove('hidden');
+        document.querySelectorAll('.qo-sub-btn').forEach(x => {
+          const act = x.dataset.qotab === b.dataset.qotab;
+          x.className = act ? 'qo-sub-btn py-2.5 rounded-full text-xs font-bold bg-[#0B57D0] text-white transition' : 'qo-sub-btn py-2.5 rounded-full text-xs font-bold bg-white border border-zinc-200 text-zinc-700 transition';
+        });
+      }));
+      document.getElementById('qoCustSearch').addEventListener('input', renderQoBook);
+      document.getElementById('addCustomerBtn').addEventListener('click', () => document.getElementById('customerModal').classList.remove('hidden'));
+      document.getElementById('customerForm').addEventListener('submit', e => {
+        e.preventDefault();
+        state.customers.push({ name: document.getElementById('custName').value.trim(), tel: [document.getElementById('custPhone').value.trim()].filter(Boolean), give: 0 });
+        document.getElementById('customerModal').classList.add('hidden'); e.target.reset(); saveState(); renderQoBook(); showToast('Client ajouté');
+      });
+      document.getElementById('bulkReminderBtn').addEventListener('click', () => {
+        const debtors = state.customers.filter(c => getCustomerDebt(c.name) > 0);
+        showToast(debtors.length ? `${debtors.length} client(s) en crédit prêt(s) pour rappel WhatsApp` : 'Aucun crédit en cours');
+      });
+      document.getElementById('qoReportsBtn').addEventListener('click', () => switchTab('dashboard'));
+      document.getElementById('cbInBtn').addEventListener('click', () => {
+        state.cashbook.unshift({ id: 'CB-'+Date.now(), type: 'in', label: 'Entrée manuelle', amount: 1000, date: new Date().toISOString() });
+        saveState(); renderQoBook(); showToast('+1 000 DA ajouté');
+      });
+      document.getElementById('cbOutBtn').addEventListener('click', () => {
+        state.cashbook.unshift({ id: 'CB-'+Date.now(), type: 'out', label: 'Dépense caisse', amount: 500, date: new Date().toISOString() });
+        saveState(); renderQoBook(); showToast('−500 DA enregistré');
+      });
+
+      // Contacts selector
+      document.getElementById('openContactsBtn').addEventListener('click', () => {
+        const list = document.getElementById('contactsList');
+        list.innerHTML = state.customers.map((c, idx) => `<button data-cidx="${idx}" class="w-full text-left px-3 py-2.5 hover:bg-zinc-50 rounded-lg text-xs"><b>${c.name}</b> <span class="text-zinc-400">${c.tel.join(' ')}</span></button>`).join('');
+        list.querySelectorAll('[data-cidx]').forEach(b => b.addEventListener('click', () => {
+          state.customer = state.customers[b.dataset.cidx]; document.getElementById('contactsModal').classList.add('hidden'); renderCart();
+        }));
+        document.getElementById('contactsModal').classList.remove('hidden');
+      });
+
+      // Printer
+      document.getElementById('printerMenuBtn').addEventListener('click', () => {
+        const body = document.getElementById('printerModalBody');
+        body.innerHTML = `
+          <button id="pmGoPanel" class="w-full text-left px-4 py-3 rounded-2xl hover:bg-zinc-100 text-sm font-semibold flex items-center gap-2.5"><i data-lucide="sliders" class="w-4 h-4 text-[#0A7E4B]"></i> Panneau Imprimante &amp; ESC/POS</button>
+          <button id="pmBt" class="w-full text-left px-4 py-3 rounded-2xl hover:bg-zinc-100 text-sm font-semibold flex items-center gap-2.5"><i data-lucide="bluetooth" class="w-4 h-4 text-zinc-700"></i> Connecter Bluetooth</button>
+          <button id="pmUsb" class="w-full text-left px-4 py-3 rounded-2xl hover:bg-zinc-100 text-sm font-semibold flex items-center gap-2.5"><i data-lucide="usb" class="w-4 h-4 text-zinc-700"></i> Connecter USB OTG</button>
+          <button id="pmTest" class="w-full text-left px-4 py-3 rounded-2xl hover:bg-emerald-50 text-[#0A7E4B] text-sm font-semibold flex items-center gap-2.5"><i data-lucide="printer" class="w-4 h-4"></i> Impression test</button>
+        `;
+        document.getElementById('pmGoPanel').addEventListener('click', () => { document.getElementById('printerModal').classList.add('hidden'); switchTab('printer'); });
+        document.getElementById('pmBt').addEventListener('click', () => {
+          state.printer = { ...SIM_BT_PRINTERS[0], kind: 'bluetooth', connected: true, status: 'Connected' };
+          updateNativeStatus('Connected'); document.getElementById('printerModal').classList.add('hidden'); showToast('Bluetooth connecté');
+        });
+        document.getElementById('pmUsb').addEventListener('click', () => {
+          state.printer = { ...SIM_USB_PRINTERS[0], kind: 'usb', connected: true, status: 'USB selected' };
+          updateNativeStatus('USB selected'); document.getElementById('printerModal').classList.add('hidden'); showToast('USB sélectionné');
+        });
+        document.getElementById('pmTest').addEventListener('click', () => { document.getElementById('printerModal').classList.add('hidden'); runTestPrint(); });
+        document.getElementById('printerModal').classList.remove('hidden'); if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('btnSelectBt').addEventListener('click', () => { state.printer = { ...SIM_BT_PRINTERS[0], kind: 'bluetooth', connected: true, status: 'Connected' }; updateNativeStatus('Connected'); renderPrinterPanel(); showToast('Bluetooth connecté'); });
+      document.getElementById('btnSelectUsb').addEventListener('click', () => { state.printer = { ...SIM_USB_PRINTERS[0], kind: 'usb', connected: true, status: 'USB selected' }; updateNativeStatus('USB selected'); renderPrinterPanel(); showToast('USB connecté'); });
+      document.getElementById('btnTestPrint').addEventListener('click', runTestPrint);
+      document.getElementById('btnDisconnectPrinter').addEventListener('click', () => { state.printer = { name: '', kind: '', address: '', connected: false, status: 'No printer' }; updateNativeStatus('No printer'); renderPrinterPanel(); });
+      document.getElementById('thresholdSlider').addEventListener('input', e => {
+        state.luminanceThreshold = Number(e.target.value);
+        document.getElementById('thresholdValueText').textContent = state.luminanceThreshold.toLocaleString('fr-FR');
+        if (state.lastOrderForPreview) drawReceiptAndRasterize(state.lastOrderForPreview); else drawSampleReceipt();
+        saveState();
+      });
+      document.getElementById('copyHexBtn').addEventListener('click', () => {
+        const t = document.getElementById('escposHexPreview').textContent;
+        if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => showToast('Hex copié')); else showToast('Copié');
+      });
+      document.getElementById('downloadBinBtn').addEventListener('click', () => {
+        if (!state.lastEscposBytes) return showToast('Aucun flux');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([state.lastEscposBytes], { type: 'application/octet-stream' })); a.download = 'royal-caisse-58mm.bin'; a.click();
+      });
+      document.getElementById('windowPrintBtn').addEventListener('click', () => window.print());
+      document.getElementById('clearBridgeLogBtn').addEventListener('click', () => { bridgeLogs = []; renderBridgeLog(); });
+
+      // Settings & Sound
+      document.getElementById('soundToggleBtn').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled; saveState();
+        document.getElementById('soundIcon').setAttribute('data-lucide', state.soundEnabled ? 'volume-2' : 'volume-x');
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+        state.settings = {
+          storeName: document.getElementById('setStoreName').value.trim() || 'Royal Caisse',
+          storeAddr: document.getElementById('setStoreAddr').value.trim(),
+          storePhone: document.getElementById('setStorePhone').value.trim(),
+          receiptFooter: document.getElementById('setReceiptFooter').value.trim(),
+          taxRate: Number(document.getElementById('setTaxRate').value) || 0,
+          copies: Math.max(1, Math.min(5, Number(document.getElementById('setCopies').value) || 1)),
+          autoCut: document.getElementById('setAutoCut').checked,
+          showBarcode: document.getElementById('setShowBarcode').checked
+        };
+        saveState(); showToast('Paramètres sauvegardés');
+      });
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        state = JSON.parse(JSON.stringify(DEFAULT_STATE)); switchTab('dashboard'); showToast('Données réinitialisées');
+      });
+
+      document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => {
+        const id = b.dataset.close;
+        if (id === 'scannerModal') stopCamera();
+        if (id === 'voiceModal' && activeRec) { try { activeRec.stop(); } catch (e) {} activeRec = null; }
+        document.getElementById(id).classList.add('hidden');
+      }));
+
+      updateNativeStatus(state.printer.status || 'Prêt');
+      switchTab('dashboard');
+      logBridge('system', { ready: true, version: '3.0', nativeLocalPrint: hasAndroidLocalPrint() });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
