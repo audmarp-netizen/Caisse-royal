@@ -220,16 +220,21 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <!-- Products -->
         <div class="lg:col-span-7 space-y-3">
-          <div class="relative">
-            <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input id="posSearch" type="text" placeholder="Rechercher produits — Entrée ajoute le 1er" class="w-full pl-10 pr-4 py-2.5 text-sm rounded-full bg-white border border-zinc-200 focus:outline-none focus:border-[#0A7E4B]" />
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input id="posSearch" type="text" placeholder="Rechercher — Entrée ajoute le 1er" class="w-full pl-10 pr-4 py-2.5 text-sm rounded-full bg-white border border-zinc-200 focus:outline-none focus:border-[#0A7E4B]" />
+            </div>
+            <button id="togglePosProductsBtn" type="button" title="Masquer/Afficher les produits" class="px-3 py-2.5 rounded-full bg-white border border-zinc-200 text-xs font-bold text-zinc-700 flex items-center gap-1 shrink-0">
+              <i data-lucide="eye-off" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Produits</span>
+            </button>
           </div>
           <div id="categoryChips" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
           <div id="posProductGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
         </div>
 
-        <!-- Cart panel -->
-        <div class="lg:col-span-5 card-soft overflow-hidden lg:sticky lg:top-[76px]">
+        <!-- Cart panel (side column on desktop, slide-up drawer on mobile via #mobileCartBar) -->
+        <div id="posCartPanel" class="hidden lg:block lg:col-span-5 card-soft overflow-hidden lg:sticky lg:top-[76px]">
           <div class="px-4 py-3 border-b border-zinc-100 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i data-lucide="shopping-cart" class="w-4 h-4 text-[#0A7E4B]"></i>
@@ -239,6 +244,7 @@
             <div class="flex items-center gap-1">
               <button id="holdCartBtn" class="text-[11px] font-semibold text-amber-700 hover:bg-amber-50 px-2 py-1 rounded-lg">Attente</button>
               <button id="clearCartBtn" class="text-[11px] font-medium text-zinc-500 hover:text-red-600 px-2 py-1 rounded-lg">Vider</button>
+              <button id="closePosCartMobile" type="button" class="lg:hidden p-1 rounded-full hover:bg-zinc-200 text-zinc-700"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
           </div>
 
@@ -800,6 +806,59 @@
     </div>
   </div>
 
+  <!-- MOBILE STICKY CART BAR (apparaît quand il y a des articles dans le ticket) -->
+  <div id="mobileCartBar" class="hidden lg:hidden fixed bottom-[84px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-md">
+    <button id="openPosCartMobile" type="button" class="w-full py-3 px-4 rounded-2xl bg-[#0A7E4B] hover:bg-[#07633B] active:scale-[0.98] transition text-white font-bold text-sm flex items-center justify-between shadow-[0_8px_24px_rgba(10,126,75,0.4)]">
+      <span class="flex items-center gap-2">
+        <span id="stickyCartQty" class="w-6 h-6 rounded-full bg-white text-[#0A7E4B] text-xs font-extrabold flex items-center justify-center">0</span>
+        <span>Voir le ticket</span>
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span id="stickyCartTotal">0 DA</span>
+        <i data-lucide="chevron-up" class="w-4 h-4"></i>
+      </span>
+    </button>
+  </div>
+
+  <!-- MODAL: GESTION D'UNE VENTE / TICKET -->
+  <div id="saleDetailModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 shadow-2xl space-y-3.5 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="saleModalTitle" class="font-extrabold text-base text-zinc-900">Ticket</h3>
+          <p id="saleModalMeta" class="text-[11px] text-zinc-500"></p>
+        </div>
+        <button data-close="saleDetailModal" class="p-1.5 rounded-full hover:bg-zinc-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="saleModalItems" class="bg-zinc-50 border border-zinc-200/80 rounded-2xl p-3 space-y-1.5 text-xs"></div>
+      <div class="flex items-center justify-between text-base font-extrabold px-1">
+        <span>TOTAL</span>
+        <span id="saleModalTotal" class="text-[#0A7E4B]">0 DA</span>
+      </div>
+      <div class="space-y-1.5">
+        <label class="text-[11px] font-bold uppercase text-zinc-500">Mode de paiement / Statut</label>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-salepay="Espèces" class="sale-pay-btn py-2 rounded-xl text-xs font-bold border">Espèces</button>
+          <button type="button" data-salepay="Carte / CIB" class="sale-pay-btn py-2 rounded-xl text-xs font-bold border">Carte / CIB</button>
+          <button type="button" data-salepay="Crédit" class="sale-pay-btn py-2 rounded-xl text-xs font-bold border">Crédit</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="salePrintBtn" type="button" class="py-2.5 rounded-full bg-[#0A7E4B] hover:bg-[#07633B] text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="printer" class="w-4 h-4"></i> Imprimer 58mm
+        </button>
+        <button id="saleDuplicateBtn" type="button" class="py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="copy" class="w-4 h-4"></i> Refaire ce ticket
+        </button>
+      </div>
+      <div class="pt-2 border-t border-zinc-100">
+        <button id="saleDeleteBtn" type="button" class="w-full py-2.5 rounded-full border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Annuler &amp; restaurer le stock
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST -->
   <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full bg-zinc-900 text-white text-xs font-semibold shadow-lg transition-all duration-200 opacity-0 pointer-events-none"></div>
 
@@ -958,6 +1017,8 @@
       });
 
       if (tab === 'dashboard') renderDashboard();
+      const mbar2 = document.getElementById('mobileCartBar');
+      if (mbar2 && tab !== 'pos') mbar2.classList.add('hidden');
       if (tab === 'pos') { renderCategories(); renderProductGrid(); renderCart(); renderTodayWallet(); }
       if (tab === 'stock') renderStockList();
       if (tab === 'qobook') { renderQoBook(); mountCalc('inlineCalcHost'); }
@@ -1051,6 +1112,7 @@
             </div>
             <div class="flex items-center gap-2">
               <span class="text-sm font-extrabold">${formatDA(o.total)}</span>
+              <button data-manage="${o.id}" class="px-2.5 py-1.5 rounded-full bg-zinc-900 text-white text-[11px] font-bold">Gérer</button>
               <button data-reprint="${o.id}" class="px-2.5 py-1.5 rounded-full bg-[#E3F4EB] text-[#0A7E4B] text-[11px] font-bold">58mm</button>
             </div>
           </div>
@@ -1058,6 +1120,9 @@
         box.querySelectorAll('[data-reprint]').forEach(btn => btn.addEventListener('click', () => {
           state.lastOrderForPreview = state.orders.find(x => x.id === btn.dataset.reprint);
           switchTab('printer');
+        }));
+        box.querySelectorAll('[data-manage]').forEach(btn => btn.addEventListener('click', () => {
+          openSaleDetail(btn.dataset.manage);
         }));
       } else {
         const rows = Object.entries(prodAgg).filter(([n]) => !q || n.toLowerCase().includes(q)).sort((a,b) => b[1].total - a[1].total);
@@ -1200,6 +1265,14 @@
       const rec = Number(document.getElementById('cashReceivedInput').value) || 0;
       document.getElementById('changeDueText').textContent = 'Rendu: ' + formatDA(Math.max(0, rec - t.total));
       document.getElementById('checkoutBtn').disabled = !state.cart.length;
+      const mbar = document.getElementById('mobileCartBar');
+      if (mbar) {
+        const showBar = state.activeTab === 'pos' && t.qty > 0;
+        mbar.classList.toggle('hidden', !showBar);
+        document.getElementById('stickyCartQty').textContent = t.qty;
+        document.getElementById('stickyCartTotal').textContent = formatDA(t.total);
+      }
+      if (window.lucide) lucide.createIcons();
     }
 
     function uuid() {
@@ -1228,11 +1301,41 @@
       beep(1250, 0.08);
       state.cart = []; state.discountValue = 0; document.getElementById('discountInput').value = 0;
       document.getElementById('cashReceivedInput').value = ''; state.customer = { name: 'Client de passage', tel: [] };
+      const cp = document.getElementById('posCartPanel');
+      if (cp) { cp.classList.add('hidden'); cp.classList.remove('fixed','inset-x-0','bottom-0','z-50','rounded-t-[28px]','max-h-[85vh]','overflow-y-auto','shadow-2xl'); }
       saveState(); switchTab('printer');
       if (hasAndroidLocalPrint() && state.lastEscposBytes) {
         try { window.orderqoLocalPrint.printEscPosBase64(bytesToBase64(state.lastEscposBytes), state.settings.copies); } catch (e) {}
       }
       showToast(`Ticket ${order.num} enregistré !`);
+    }
+
+
+    // ==================== GESTION DES VENTES ====================
+    let activeSaleId = null;
+    let deleteConfirmArmed = false;
+
+    function openSaleDetail(orderId) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      activeSaleId = o.id;
+      deleteConfirmArmed = false;
+      document.getElementById('saleModalTitle').textContent = `Ticket ${o.num}`;
+      document.getElementById('saleModalMeta').textContent = `${new Date(o.date).toLocaleString('fr-FR')} · ${o.customer.name}`;
+      document.getElementById('saleModalTotal').textContent = formatDA(o.total);
+      document.getElementById('saleModalItems').innerHTML = o.items.map(it =>
+        `<div class="flex justify-between gap-2"><span>${it.qty} × ${it.name}</span><b>${formatDA(it.price * it.qty)}</b></div>`
+      ).join('') + (o.discount > 0 ? `<div class="flex justify-between text-red-600 pt-1 border-t border-zinc-200"><span>Remise</span><span>-${formatDA(o.discount)}</span></div>` : '');
+
+      document.querySelectorAll('.sale-pay-btn').forEach(btn => {
+        const active = btn.dataset.salepay === o.paymentMethod;
+        btn.className = active
+          ? 'sale-pay-btn py-2 rounded-xl text-xs font-bold border border-[#0A7E4B] bg-[#0A7E4B] text-white'
+          : 'sale-pay-btn py-2 rounded-xl text-xs font-bold border border-zinc-200 bg-white text-zinc-700';
+      });
+      document.getElementById('saleDeleteBtn').innerHTML = '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Annuler &amp; restaurer le stock';
+      document.getElementById('saleDetailModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
     }
 
     // ==================== STOCK ====================
@@ -1747,6 +1850,74 @@
       }));
       document.getElementById('checkoutBtn').addEventListener('click', checkout);
 
+      // Mobile cart drawer & product grid toggle
+      const posCartPanel = document.getElementById('posCartPanel');
+      document.getElementById('openPosCartMobile').addEventListener('click', () => {
+        posCartPanel.classList.remove('hidden');
+        posCartPanel.classList.add('fixed','inset-x-0','bottom-0','z-50','rounded-t-[28px]','max-h-[85vh]','overflow-y-auto','shadow-2xl');
+      });
+      document.getElementById('closePosCartMobile').addEventListener('click', () => {
+        posCartPanel.classList.add('hidden');
+        posCartPanel.classList.remove('fixed','inset-x-0','bottom-0','z-50','rounded-t-[28px]','max-h-[85vh]','overflow-y-auto','shadow-2xl');
+      });
+      document.getElementById('togglePosProductsBtn').addEventListener('click', () => {
+        const g = document.getElementById('posProductGrid');
+        const hidden = g.classList.toggle('hidden');
+        showToast(hidden ? 'Produits masqués (vue ticket dégagée)' : 'Produits affichés');
+      });
+
+      // Sales detail actions
+      document.querySelectorAll('.sale-pay-btn').forEach(btn => btn.addEventListener('click', () => {
+        const o = state.orders.find(x => x.id === activeSaleId);
+        if (!o) return;
+        const prev = o.paymentMethod;
+        const next = btn.dataset.salepay;
+        o.paymentMethod = next;
+        if (prev === 'Crédit' && next !== 'Crédit') {
+          state.cashbook.unshift({ id: 'CB-' + Date.now(), type: 'in', label: `Règlement crédit ${o.num} (${o.customer.name})`, amount: o.total, date: new Date().toISOString() });
+        }
+        saveState();
+        openSaleDetail(o.id);
+        renderDashboard();
+        showToast(`Paiement mis à jour : ${next}`);
+      }));
+      document.getElementById('salePrintBtn').addEventListener('click', () => {
+        const o = state.orders.find(x => x.id === activeSaleId);
+        if (!o) return;
+        document.getElementById('saleDetailModal').classList.add('hidden');
+        state.lastOrderForPreview = o;
+        switchTab('printer');
+      });
+      document.getElementById('saleDuplicateBtn').addEventListener('click', () => {
+        const o = state.orders.find(x => x.id === activeSaleId);
+        if (!o) return;
+        state.cart = o.items.map(i => ({ ...i }));
+        state.customer = { ...o.customer };
+        document.getElementById('saleDetailModal').classList.add('hidden');
+        switchTab('pos');
+        showToast(`Articles de ${o.num} chargés dans le ticket`);
+      });
+      document.getElementById('saleDeleteBtn').addEventListener('click', () => {
+        if (!deleteConfirmArmed) {
+          deleteConfirmArmed = true;
+          document.getElementById('saleDeleteBtn').textContent = 'Appuyer encore pour confirmer l’annulation';
+          return;
+        }
+        const idx = state.orders.findIndex(x => x.id === activeSaleId);
+        if (idx >= 0) {
+          const o = state.orders[idx];
+          o.items.forEach(it => {
+            const p = state.products.find(x => x.id === it.id);
+            if (p) p.stock += it.qty;
+          });
+          state.orders.splice(idx, 1);
+          saveState();
+          document.getElementById('saleDetailModal').classList.add('hidden');
+          renderDashboard();
+          showToast(`Ticket ${o.num} annulé et stock restauré`);
+        }
+      });
+
       // Camera & Mic state
       let cameraStream = null;
       let scanLoopTimer = null;
@@ -2204,12 +2375,9 @@
 
     window.addEventListener('DOMContentLoaded', init);
 
-    // Service Worker pour fonctionnement hors ligne (PWA)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').then(() => {
-          console.log('Royal Caisse prêt hors ligne');
-        }).catch(() => {});
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
     window.addEventListener('offline', () => { if (typeof showToast === 'function') showToast('Mode hors ligne actif'); });
